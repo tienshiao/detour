@@ -1,8 +1,8 @@
 ---
 type: Feature
 title: Downloads
-description: "How a navigation becomes a download, what DownloadManager tracks and persists, how a Private window's downloads are kept apart and cancelled when it closes, the sidebar popover and badge, the fly-to-button animation, and the CRX path that reuses the list."
-tags: [downloads, webkit, navigation, persistence, incognito]
+description: "How a navigation becomes a download, what DownloadManager tracks and persists, how a Private window's downloads are kept apart and cancelled when it closes, the sidebar popover and badge, the rows' file-type icons that drag the file into other apps, the fly-to-button animation, and the CRX path that reuses the list."
+tags: [downloads, webkit, navigation, persistence, incognito, drag-and-drop]
 status: stable
 generated: { by: claude-code/claude-opus-5-5, at: 2026-11-16T05:16:00Z }
 sources:
@@ -15,6 +15,21 @@ sources:
   - id: cell
     resource: ../../Detour/Browser/Downloads/DownloadCellView.swift
     title: DownloadCellView.swift
+  - id: proxy-icon
+    resource: ../../Detour/Browser/Downloads/DownloadProxyIcon.swift
+    title: DownloadProxyIcon.swift (the icon and drag rule, DownloadRowClick, DownloadFileActions, the icon cache)
+  - id: proxy-icon-view
+    resource: ../../Detour/Browser/Downloads/DownloadProxyIconView.swift
+    title: DownloadProxyIconView.swift (the icon view and drag source)
+  - id: proxy-icon-tests
+    resource: ../../DetourTests/DownloadProxyIconTests.swift
+    title: DownloadProxyIconTests.swift
+  - id: task-418
+    resource: backlog:TASK-418
+    title: Downloads file-type proxy icons in the popover that drag the downloaded file into other apps
+  - id: task-418-harness
+    resource: ../../docs/harness/task418/README.md
+    title: TASK-418 runtime harness (probe, locked-screen checks, real-drag runbook)
   - id: animation
     resource: ../../Detour/Browser/Downloads/DownloadAnimation.swift
     title: DownloadAnimation.swift
@@ -69,6 +84,9 @@ chose to download are saved to `~/Downloads`. A download button in the
 sidebar's bottom bar shows a badge while anything is in flight and opens a
 popover listing downloads, newest first, with cancel, reveal in Finder, remove
 and "clear completed". Finished and failed downloads survive a relaunch.
+Each row shows its file's icon; dragging the icon of a finished download
+copies the file into another app (a Finder folder, Mail, a page's file
+input), and a click on the row opens it.
 
 A [Private window](../architecture/incognito.md) has its own list: its
 downloads appear only in its own popover and badge, are never saved, and leave
@@ -270,6 +288,54 @@ closure whose default runs the alert, so tests answer it without a modal.
 - The cell's single action button changes meaning with the state: cancel while
   downloading, reveal in Finder when completed, remove when failed or
   cancelled.
+- **A click on a row opens a completed download's file.** It is the table's
+  click action (`rowClicked`, sent on release, `clickedRow`), not
+  `tableView(_:shouldSelectRow:)`, which now only refuses selection: that
+  callback runs on the press, so a press that went on to drag would have
+  opened the file too (it did, before TASK-418, on a single click although
+  its comment said double-click). `DownloadRowClick.fileToOpen` is the rule:
+  completed, with a destination, click count 1 (a double-click opens once).
+  The test host showed `NSTableView` sends its click action with selection
+  refused.[^task-418]
+- **The file-type icon (TASK-418).** Each row starts with a 32 pt icon, like
+  a document window's title-bar proxy icon, and dragging it hands the file
+  itself to another app: a Finder folder, Mail, a page's file input. It is
+  the only part of the row that drags.
+
+  | Row | Icon | Drags |
+  |---|---|---|
+  | Completed, file on disk | Finder's icon of the file (`NSWorkspace.icon(forFile:)`) | The file, as a copy |
+  | Completed, file gone (moved or deleted) | The type's icon from the name, dimmed | No |
+  | Downloading, failed, cancelled | The type's icon from the name, dimmed | No (an in-flight download already has its partial file at its destination, so the state is checked before the disk) |
+  | No destination (the CRX item, a download WebKit never named, a row saved with an empty path) | The type's icon, dimmed | No |
+  | No extension, or one nobody declares (`UTType(filenameExtension:)` answers a dynamic type, not nil) | The generic document icon | As above |
+
+  The rule is `DownloadProxyIcon.resolve(state:filename:destinationURL:fileExists:)`
+  (pure). A non-draggable icon is at 45 % alpha, has no tooltip and passes
+  its press up the responder chain to the table, as the labels do.
+- **The drag** (`DownloadProxyIconView`, the `NSDraggingSource`): the icon
+  tracks its own press; once the pointer has moved 3 pt it is a drag, and
+  nothing after that clicks, so starting, completing or cancelling a drag
+  never opens the file; a release before that is a click and opens the file
+  like a click on the row. The pasteboard carries the file URL (an `NSURL`
+  writer); the source offers `.copy` only, inside Detour (a page's file
+  input) as well as outside, so a Finder drop copies, the original stays in
+  `~/Downloads` and the row keeps opening and revealing it. The file is
+  looked for again when the drag starts; if it is gone no session starts and
+  the row's icon turns dimmed. A static reference keeps the icon alive until
+  the session ends, since the popover is transient and its rows reload.
+  The icon accepts the first mouse, so a drag starts in a window that is not
+  key.
+- **The disk is read per change of state**, not per progress tick: the cell
+  sets the icon in `configure` (a reused cell must not show the last item's
+  icon) and again when the item's state, name or destination change, never
+  from the byte-count sinks. The popover owns a `DownloadProxyIconCache`,
+  keyed by download and those three inputs, since every reload configures
+  every row again; it lives as long as the popover, which is made per
+  click, so reopening the popover looks at the disk again.
+- **Injected file actions.** The popover takes `DownloadFileActions` (open,
+  reveal, file exists, icon image; `.live` uses `NSWorkspace` and
+  `FileManager`), so tests open nothing on the machine running them.
 - **The animation** (TASK-324) tosses a 36 pt SF Symbol into the download
   button, which catches it with a spring: the space editor's toss
   ([space editor](../sidebar/space-editor.md), `Toss.swift`), a true
@@ -329,11 +395,17 @@ See [installer and CRX](../extensions/installer-and-crx.md).
 - **Cookies are another matter.** The Private profile's data store outlives a
   Private window ([incognito](../architecture/incognito.md)); only the
   download list is per window.
-- **Clicking a completed row opens the file.** It is implemented in
-  `tableView(_:shouldSelectRow:)`, which runs on a single click, although the
-  code comment says double-click.
+- **Clicking a completed row opens the file**, on a single click, from the
+  table's click action (see the popover section).
 - **Stale destinations.** A persisted item keeps its path; reveal and open do
-  not check that the file still exists.
+  not check that the file still exists. The icon does: a completed row whose
+  file is gone is dimmed and does not drag (checked when the popover
+  configures the row, and again when a drag starts).
+- **An empty saved destination loads as none.** A download that ended before
+  WebKit chose a destination is saved with `""` (the column is NOT NULL);
+  until TASK-418 `DownloadItem(record:)` turned that into a file URL for the
+  working directory, so a non-nil `destinationURL` did not prove there was a
+  file.
 - **The animation needs finite points**; it returns silently otherwise, and
   when the download button has zero width. It draws in a click-through
   overlay over the window's content view that removes itself on landing.
@@ -341,6 +413,22 @@ See [installer and CRX](../extensions/installer-and-crx.md).
   no "ask where to save" setting.
 
 # Tests
+
+`DownloadProxyIconTests` (TASK-418) covers the icon rule for every state, a
+missing file, no destination, an empty saved path (through
+`DownloadItem(record:)`), a non-file URL, known and unknown types; the copy
+mask in both contexts; the drag threshold; the click rule; the cache (one
+disk read per change, none across progress); the icon view's press (click,
+a wobble below the threshold, a drag that never clicks, a file gone at drag
+start, a non-draggable icon passing its press on); and the popover: rows'
+icons, `shouldSelectRow` opening nothing, a click on a completed row
+(driven through `NSTableView`'s own press tracking in a borderless window)
+opening once and one on a row in flight opening nothing, the icon's click
+and drag, and reveal. The real drag session is not started in tests.
+`DownloadManagerTests` also checks the empty saved destination round trip.
+The runtime checks are in the [TASK-418 harness](../../docs/harness/task418/README.md):
+a probe compiled into a harness build reads the popover's rows (the
+endpoint cannot address popovers); the real drags need the screen unlocked.
 
 `DownloadManagerTests` covers the manager's persistence rules: the completion
 time (set once, unchanged by later saves, carried across a relaunch, nil for
@@ -381,7 +469,7 @@ file.
 Not covered by tests: `downloadDidFinish` and `didFailWithError` with a real
 `WKDownload`, the one-line call in `applicationWillTerminate`, the quit
 confirmation's cancel in `applicationShouldTerminate`, the alert itself, the
-scope the CRX creation site passes, the popover, the animation's views and most of
+scope the CRX creation site passes, the popover's layout, a real drag session, the animation's views and most of
 the download policy branches. Unpacking and verifying a CRX have
 their own suites (see [testing extensions](../extensions/testing-extensions.md));
 the interception in `handleCRXDownload` does not.
@@ -398,3 +486,4 @@ the interception in `handleCRXDownload` does not.
 [^task-156]: A Private window's download still running when the window closes is cancelled, after asking
 [^task-205]: Routed and new-tab clicks that turn into downloads leave an empty tab
 [^task-324]: TASK-324
+[^task-418]: Downloads file-type proxy icons in the popover that drag the downloaded file into other apps

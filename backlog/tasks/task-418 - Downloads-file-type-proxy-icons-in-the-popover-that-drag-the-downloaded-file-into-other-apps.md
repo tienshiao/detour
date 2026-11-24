@@ -3,9 +3,11 @@ id: TASK-418
 title: >-
   Downloads: file-type proxy icons in the popover that drag the downloaded file
   into other apps
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-11-22T15:41:00Z'
+updated_date: '2026-11-24T11:39:00Z'
 labels:
   - downloads
 dependencies: []
@@ -51,3 +53,30 @@ Out of scope: dragging a download still in progress, dragging several at once, a
 - [ ] #8 The rules for which icon a row shows and whether it can be dragged have tests covering each download state, a missing file and an empty saved path
 - [ ] #9 Checked in the running app with a real drag into another app, in light and dark appearance, or the reason it could not be is recorded; wiki/features/downloads.md is updated
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Decisions (lead, 2026-11-24): only the icon is the drag handle, the rest of the row keeps its click; the drag offers copy only (Finder copies, the original stays, the row keeps working; if a target moves or aliases instead, report it, do not widen the mask); not draggable when in progress, failed, cancelled, without a destination or with the file gone, and such an icon is dimmed but still shows a type icon from the name (or a generic document); DownloadItem(record:) loads an empty saved path as nil.
+
+1. DownloadItem(record:): empty destinationURL string -> nil (round trip test: saveNow writes "" for nil).
+2. Pure rule DownloadProxyIcon.resolve(state:filename:destinationURL:fileExists:) -> icon kind (Finder icon of the file / type icon from the name / generic document) + drag URL; state gates before the existence check (an in-flight item has a partial file). Unknown type = UTType dynamic or absent -> generic. Tests for every state, missing file, nil and empty destination, known and unknown type.
+3. DownloadProxyIconView (NSView, NSDraggingSource): mouseDown/mouseDragged/mouseUp; a press that passes the drag threshold begins a session (NSURL pasteboard writer, .copy for both contexts) and never clicks; a release without a drag is a click (opens). Existence re-checked at drag start. Dimmed when not draggable. Injectable click/drag-start closures for tests.
+4. DownloadCellView: icon at the leading edge, set synchronously in configure and on state/filename/destination changes only (never the progress sinks); images cached per item by the popover (resolved per configure-input key, not per tick).
+5. DownloadPopoverViewController: opening moves from shouldSelectRow (now just false) to the table's click action (clickedRow, clickCount 1); open/reveal/fileExists injected so tests never reach NSWorkspace. Prove in the test host that NSTableView sends its action when selection is refused; otherwise open after super.mouseDown in an AutomationTableView subclass.
+6. Tests: DownloadProxyIconTests (rule, icon view gestures and mask), popover click tests, DownloadManagerTests record fix. Run with DownloadManagerTests, PrivateDownload*, AutomationInputTests/AutomationWindowKindsTests table cases.
+7. Runtime (/verify, isolated DETOUR_DATA_DIR, DETOUR_MCP=1): locked-screen checks (completed download from a loopback attachment, row state, icon assignment via an env-gated harness kept in docs/harness); real drags (Finder folder, receiver app, file input page) and light/dark screenshots prepared as a runbook in the scratch folder if the screen stays locked.
+8. wiki/features/downloads.md (sources, popover section, edge cases), wiki-lint, wiki/log.md line.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implementation (agent-418, 2026-11-24, branch task-418):
+- DownloadProxyIcon (pure): icon kind + drag URL per state; state gates before the disk (an in-flight item has its partial file at its destination); unknown type = no extension or a dynamic UTType -> generic document. DownloadRowClick.fileToOpen: completed, destination, click count 1. DownloadFileActions (open/reveal/fileExists/image) injected into the popover; DownloadProxyIconCache: one resolve per (state, name, destination) per item for the popover's life.
+- DownloadProxyIconView: the drag source; tracks its own press (3 pt threshold); a press that became a drag never clicks; NSURL pasteboard writer; .copy for both contexts; file re-checked at drag start (gone -> no session, row re-resolved, icon dims); dimmed (alpha 0.45, no tooltip) and passes its press to the table when not draggable; a static reference keeps it alive until the session ends (transient popover, reloads).
+- DownloadCellView: 32 pt icon at the leading edge; set synchronously in configure and on state/filename/destination changes, never from the progress sinks.
+- DownloadPopoverViewController: opening moved from shouldSelectRow (now just false) to the table's click action. Proven in the test host: NSTableView sends its action with selection refused (a borderless window, the table's own tracking loop).
+- DownloadItem(record:): an empty saved path loads as nil (was the working directory).
+- No change to BrowserWindowController or the sidebar visibility code.
+<!-- SECTION:NOTES:END -->

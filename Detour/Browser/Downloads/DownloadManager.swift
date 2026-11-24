@@ -136,7 +136,10 @@ class DownloadItem: NSObject {
         self.scope = .normal
         self.filename = record.filename
         self.sourceURL = record.sourceURL.flatMap { URL(string: $0) }
-        self.destinationURL = URL(fileURLWithPath: record.destinationURL)
+        // A download saved before WebKit chose a destination stores "" (the
+        // column is NOT NULL); `URL(fileURLWithPath: "")` would be the working
+        // directory, which a row must never open, reveal or drag (TASK-418).
+        self.destinationURL = record.destinationURL.isEmpty ? nil : URL(fileURLWithPath: record.destinationURL)
         self.bytesWritten = record.bytesWritten
         self.totalBytes = record.totalBytes
         self.fractionCompleted = record.totalBytes > 0 ? Double(record.bytesWritten) / Double(record.totalBytes) : 0

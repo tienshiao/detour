@@ -1,0 +1,12 @@
+diff --git a/Detour/App/AppDelegate.swift b/Detour/App/AppDelegate.swift
+index a5bb4741..28939626 100644
+--- a/Detour/App/AppDelegate.swift
++++ b/Detour/App/AppDelegate.swift
+@@ -85,6 +85,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+         // A SIGTERM to Detour ends its native hosts before the app dies
+         // (TASK-243); without it they are left running.
+         NativeMessagingHost.installSIGTERMHandler()
++        Task418Probe.startIfRequested()  // TASK-418 harness only; never committed
+         setupMainMenu()
+         // The user's shortcuts (TASK-327): a change reaches the menu bar, and
+         // with it every window, the palette's shortcut column and the

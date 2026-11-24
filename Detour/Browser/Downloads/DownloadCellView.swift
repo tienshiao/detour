@@ -6,12 +6,18 @@ class DownloadCellView: NSTableCellView {
     private let statusLabel = NSTextField(labelWithString: "")
     private let progressBar = NSProgressIndicator()
     private let actionButton = NSButton()
+    /// The file-type icon, and the file's drag handle (TASK-418).
+    let iconView = DownloadProxyIconView()
 
     private var subscriptions = Set<AnyCancellable>()
     private weak var currentItem: DownloadItem?
+    private var icons: DownloadProxyIconCache?
 
     var onCancel: (() -> Void)?
     var onReveal: (() -> Void)?
+    /// A click on the icon that did not become a drag, with its click count:
+    /// the same as a click on the row.
+    var onOpen: ((Int) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -46,22 +52,36 @@ class DownloadCellView: NSTableCellView {
         actionButton.action = #selector(actionClicked)
         actionButton.translatesAutoresizingMaskIntoConstraints = false
 
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.onClick = { [weak self] clickCount in self?.onOpen?(clickCount) }
+        iconView.onFileMissing = { [weak self] in
+            guard let self, let item = self.currentItem else { return }
+            self.icons?.forget(item)
+            self.applyIcon(for: item)
+        }
+
+        addSubview(iconView)
         addSubview(filenameLabel)
         addSubview(statusLabel)
         addSubview(progressBar)
         addSubview(actionButton)
 
         NSLayoutConstraint.activate([
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: DownloadProxyIconView.size),
+            iconView.heightAnchor.constraint(equalToConstant: DownloadProxyIconView.size),
+
             filenameLabel.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            filenameLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            filenameLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
             filenameLabel.trailingAnchor.constraint(equalTo: actionButton.leadingAnchor, constant: -4),
 
             statusLabel.topAnchor.constraint(equalTo: filenameLabel.bottomAnchor, constant: 2),
-            statusLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            statusLabel.leadingAnchor.constraint(equalTo: filenameLabel.leadingAnchor),
             statusLabel.trailingAnchor.constraint(equalTo: actionButton.leadingAnchor, constant: -4),
 
             progressBar.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 4),
-            progressBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            progressBar.leadingAnchor.constraint(equalTo: filenameLabel.leadingAnchor),
             progressBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             progressBar.heightAnchor.constraint(equalToConstant: 4),
 
@@ -72,9 +92,27 @@ class DownloadCellView: NSTableCellView {
         ])
     }
 
-    func configure(with item: DownloadItem) {
+    /// Shows `item`. Its icon comes from `icons`, at once (a reused cell
+    /// must not show the last item's icon until the first update arrives)
+    /// and again when the state, name or destination change; the progress
+    /// updates below never touch it.
+    func configure(with item: DownloadItem, icons: DownloadProxyIconCache) {
         subscriptions.removeAll()
         currentItem = item
+        self.icons = icons
+        iconView.fileExists = icons.fileExists
+        applyIcon(for: item)
+
+        Publishers.CombineLatest3(item.$state, item.$filename, item.$destinationURL)
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self, weak item] _ in
+                // `@Published` sends before the property is set; by the time
+                // the main run loop delivers this, the item has the new value.
+                guard let self, let item, item === self.currentItem else { return }
+                self.applyIcon(for: item)
+            }
+            .store(in: &subscriptions)
 
         item.$filename
             .receive(on: RunLoop.main)
@@ -104,6 +142,12 @@ class DownloadCellView: NSTableCellView {
                 self?.progressBar.isHidden = state != .downloading
             }
             .store(in: &subscriptions)
+    }
+
+    private func applyIcon(for item: DownloadItem) {
+        guard let icons else { return }
+        let (icon, image) = icons.icon(for: item)
+        iconView.configure(image: image, dragURL: icon.dragURL, filename: item.filename)
     }
 
     private func updateStatus(state: DownloadItem.State, bytesWritten: Int64, totalBytes: Int64) {

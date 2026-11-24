@@ -178,6 +178,37 @@ nonisolated final class DownloadManagerTests: XCTestCase {
         XCTAssertNil(item.completedAt)
     }
 
+    // MARK: - The saved destination (TASK-418)
+
+    /// A download that ended before WebKit chose a destination is saved with
+    /// an empty path (the column is NOT NULL) and loads with no destination,
+    /// not the working directory.
+    @MainActor func testADownloadSavedWithoutADestinationLoadsWithNone() throws {
+        let f = try makeFixture()
+        let item = f.manager.addManualItem(filename: "a.zip", sourceURL: nil, scope: .normal)
+        f.manager.cancelDownload(item)
+        f.scheduler.fire()
+        XCTAssertEqual(f.record(for: item)?.destinationURL, "", "a nil destination is saved as an empty path")
+
+        let later = f.relaunched(at: Self.t0)
+        let restored = try XCTUnwrap(later.manager.items.first { $0.id == item.id })
+        XCTAssertNil(restored.destinationURL)
+    }
+
+    @MainActor func testASavedDestinationLoadsAsItsFileURL() throws {
+        let record = DownloadRecord(id: UUID().uuidString, filename: "a.zip", sourceURL: nil,
+                                    destinationURL: "/tmp/a b.zip", totalBytes: 10, bytesWritten: 10,
+                                    state: "completed", createdAt: Self.t0, completedAt: Self.t0)
+        let item = DownloadItem(record: record)
+        XCTAssertEqual(item.destinationURL, URL(fileURLWithPath: "/tmp/a b.zip"))
+        XCTAssertEqual(item.destinationURL?.isFileURL, true)
+
+        let empty = DownloadItem(record: DownloadRecord(
+            id: UUID().uuidString, filename: "a.zip", sourceURL: nil, destinationURL: "", totalBytes: 10,
+            bytesWritten: 10, state: "completed", createdAt: Self.t0, completedAt: Self.t0))
+        XCTAssertNil(empty.destinationURL, "an empty saved path is no destination")
+    }
+
     // MARK: - Debounce and the termination flush (TASK-143)
 
     @MainActor func testAStateChangeIsNotWrittenUntilTheDebounceFires() throws {

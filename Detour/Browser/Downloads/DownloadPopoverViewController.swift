@@ -1,17 +1,24 @@
 import AppKit
 
 class DownloadPopoverViewController: NSViewController {
-    private let tableView = AutomationTableView()
+    /// Internal for tests, which click its rows.
+    let tableView = AutomationTableView()
     private let emptyLabel = NSTextField(labelWithString: "No downloads")
     private let manager: DownloadManager
     /// The window this popover belongs to: it lists that window's downloads
     /// only (TASK-148).
     private let scope: DownloadScope
     private var items: [DownloadItem] { manager.items(in: scope) }
+    private let actions: DownloadFileActions
+    /// The rows' file-type icons, resolved once per change of a download's
+    /// state (TASK-418).
+    private let icons: DownloadProxyIconCache
 
-    init(scope: DownloadScope, manager: DownloadManager = .shared) {
+    init(scope: DownloadScope, manager: DownloadManager = .shared, actions: DownloadFileActions = .live) {
         self.scope = scope
         self.manager = manager
+        self.actions = actions
+        self.icons = DownloadProxyIconCache(actions: actions)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -41,6 +48,11 @@ class DownloadPopoverViewController: NSViewController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.style = .plain
+        // A click on a row opens a completed download's file. The click
+        // action is sent on release, so a press on the row's icon that turns
+        // into a drag (the icon tracks its own press) never gets here.
+        tableView.target = self
+        tableView.action = #selector(rowClicked)
 
         let scrollView = NSScrollView()
         scrollView.documentView = tableView
@@ -91,6 +103,22 @@ class DownloadPopoverViewController: NSViewController {
         tableView.reloadData()
         emptyLabel.isHidden = !items.isEmpty
     }
+
+    @objc private func rowClicked() {
+        let row = tableView.clickedRow
+        let items = self.items
+        guard row >= 0, row < items.count else { return }
+        open(items[row], clickCount: NSApp.currentEvent?.clickCount ?? 1)
+    }
+
+    /// Opens `item`'s file for a click (on the row or its icon) with
+    /// `clickCount`, when `DownloadRowClick` says the click opens it.
+    private func open(_ item: DownloadItem, clickCount: Int) {
+        if let url = DownloadRowClick.fileToOpen(state: item.state, destinationURL: item.destinationURL,
+                                                 clickCount: clickCount) {
+            actions.open(url)
+        }
+    }
 }
 
 // MARK: - NSTableViewDataSource
@@ -117,7 +145,7 @@ extension DownloadPopoverViewController: NSTableViewDelegate {
         let items = self.items
         guard row < items.count else { return cell }
         let item = items[row]
-        cell.configure(with: item)
+        cell.configure(with: item, icons: icons)
 
         cell.onCancel = { [weak self] in
             guard let self else { return }
@@ -127,24 +155,18 @@ extension DownloadPopoverViewController: NSTableViewDelegate {
                 self.manager.removeDownload(item)
             }
         }
-        cell.onReveal = {
-            if let url = item.destinationURL {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
+        cell.onReveal = { [weak self] in
+            if let url = item.destinationURL { self?.actions.reveal(url) }
         }
+        cell.onOpen = { [weak self] clickCount in self?.open(item, clickCount: clickCount) }
 
         return cell
     }
 
+    /// Rows never select. Opening is the click action's (`rowClicked`): this
+    /// runs on the press, before anyone knows whether it is a click.
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        // Double-click to open completed downloads
-        let items = self.items
-        guard row < items.count else { return false }
-        let item = items[row]
-        if item.state == .completed, let url = item.destinationURL {
-            NSWorkspace.shared.open(url)
-        }
-        return false
+        false
     }
 }
 
