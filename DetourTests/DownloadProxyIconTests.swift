@@ -433,6 +433,19 @@ nonisolated final class DownloadProxyIconTests: XCTestCase {
         XCTAssertEqual(f.spy.opened, [Self.file], "a double-click's second click opens nothing more")
     }
 
+    /// A press at a row's icon reaches the icon, not the table: the window's
+    /// own hit test (with the press current, as during dispatch) finds the
+    /// icon view, for a draggable icon and a dimmed one.
+    @MainActor func testAPressOnARowsIconReachesTheIcon() throws {
+        let f = try makePopover()
+        for item in [f.completed, f.inFlight] {
+            let icon = try XCTUnwrap(f.cell(of: item)).iconView
+            let centre = icon.convert(NSPoint(x: icon.bounds.midX, y: icon.bounds.midY), to: nil)
+            let hit = AutomationInput.hitView(at: centre, in: f.window)
+            XCTAssertTrue(hit === icon, "\(item.filename): hit \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
+        }
+    }
+
     @MainActor func testRevealUsesTheInjectedAction() throws {
         let f = try makePopover()
         let cell = try XCTUnwrap(f.cell(of: f.completed))

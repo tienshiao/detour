@@ -22,6 +22,11 @@ user's consent; see README.md.
 
 usage: drag-checks.py <harness Detour.app> <out-dir> <bin-dir with drag, winlist, DropReceiver>
                       [steps, comma-separated; default receiver,finder,page,autohide,shots]
+
+TASK418_DRY_RUN=1 runs everything except posting events (and opening
+Finder): each drag only hit-checks its press and release points and prints
+the windows there, and the checks of a drag's effect become notes. It works
+with the screen locked; run it first to catch geometry problems.
 """
 import glob
 import importlib.machinery
@@ -63,8 +68,10 @@ def main():
     if len(sys.argv) < 4:
         print(__doc__)
         return 2
-    if screen_locked():
-        print("The screen is locked: nothing here can run (HID events no-op, nothing paints).")
+    dry = os.environ.get("TASK418_DRY_RUN") == "1"
+    if screen_locked() and not dry:
+        print("The screen is locked: nothing here can run (HID events no-op, nothing paints). "
+              "TASK418_DRY_RUN=1 checks the geometry.")
         return 2
     app, out_dir, bin_dir = (os.path.abspath(p) for p in sys.argv[1:4])
     steps = (sys.argv[4] if len(sys.argv) > 4 else "receiver,finder,page,autohide,shots").split(",")
@@ -103,6 +110,21 @@ def main():
 
     def windows():
         return json.loads(subprocess.run([os.path.join(bin_dir, "winlist")], capture_output=True, text=True).stdout)
+
+    def top_at(point, wins=None):
+        """The frontmost normal window at `point` (Cocoa), as drag sees it."""
+        for w in wins or windows():
+            x, y, ww, hh = w["cocoa"]
+            if w["layer"] < 25 and x <= point[0] < x + ww and y <= point[1] < y + hh:
+                return w
+        return None
+
+    def effect(name, ok, detail=""):
+        """A check of what a drag did: a note in a dry run, where nothing is posted."""
+        if dry:
+            note(name + " (dry run: not checked)", detail)
+        else:
+            check(name, ok, detail)
 
     def drag(from_pt, to_pt, press_pid, drop_owner, hover=0.8):
         r = subprocess.run([os.path.join(bin_dir, "drag"), *(f"{v:.1f}" for v in (*from_pt, *to_pt)),
@@ -150,7 +172,14 @@ def main():
             return result.get("structuredContent")
 
         pid = detour.pid
-        call("set_window_frame", window_id=1, x=300, y=80, width=1100, height=760)
+        screen = json.loads(subprocess.run([os.path.join(bin_dir, "winlist"), "screen"],
+                                           capture_output=True, text=True).stdout)
+        # Detour at x=300 (clear of the Dock), the receiver to its right, not
+        # overlapping it: Detour comes forward whenever the popover opens.
+        call("set_window_frame", window_id=1, x=300, y=80, width=900, height=720)
+        if screen[0] + screen[2] < 1220 + 360 + 8:
+            print(f"the screen ({screen}) is too narrow for the receiver beside the window")
+            return 1
         call("open_url", window_id=1, url=f"{base}/upload.html")
         time.sleep(2)
         call("open_url", window_id=1, url=f"{base}/detour-task418-report.pdf")
@@ -163,8 +192,7 @@ def main():
             wins = [w for w in windows() if w["pid"] == pid and w["layer"] == 0]
             main = max(wins, key=lambda w: w["cocoa"][2] * w["cocoa"][3])
             mx, my, mw, mh = main["cocoa"]
-            # Over the page's right half, clear of the sidebar and the popover.
-            frame = (mx + mw - 420, my + mh - 330, 360, 240)
+            frame = (mx + mw + 20, my + mh - 300, 360, 240)
             receiver = subprocess.Popen([os.path.join(bin_dir, "DropReceiver"), receiver_log, *(str(v) for v in frame)])
             processes.append(receiver)
             time.sleep(1.5)
@@ -187,16 +215,19 @@ def main():
                 drops = receiver_drops()[before:]
                 ok = code == 0 and len(drops) == 1 and len(drops[0]["files"]) == 1
                 f = drops[0]["files"][0] if ok else {}
-                check("receiver: got the file itself", ok and f["name"] == "detour-task418-report.pdf"
+                check("receiver: press and release points hit-checked", code == 0, f"exit={code}")
+                effect("receiver: got the file itself", ok and f["name"] == "detour-task418-report.pdf"
                       and f["size"] == len(original_bytes) and f["head"].startswith("%PDF"), json.dumps(drops))
-                check("receiver: the source offered copy only", ok and drops[0]["sourceMask"] == ["copy"],
+                effect("receiver: the source offered copy only", ok and drops[0]["sourceMask"] == ["copy"],
                       json.dumps(drops[0]["sourceMask"] if drops else None))
                 check("receiver: the original is still in Downloads", os.path.exists(original))
                 s = snap()
                 save_snap("after-receiver")
                 note("receiver: popover after the drop", json.dumps([(p["isVisible"], p["frame"]) for p in s["popovers"]]))
 
-        if "finder" in steps:
+        if "finder" in steps and dry:
+            note("finder", "skipped in a dry run (it opens a Finder window)")
+        elif "finder" in steps:
             subprocess.run(["open", "-a", "Finder", finder_dir])
             time.sleep(2)
             fw = [w for w in windows() if w["owner"] == "Finder" and w["layer"] == 0
@@ -210,8 +241,14 @@ def main():
                 # up first, then aim at a part of the Finder window that is on
                 # top (drag refuses otherwise).
                 row, icon = report_icon(pop) if pop else (None, None)
-                target = (fx + fwid / 2, fy + fh / 3)
-                if icon:
+                # A point of the Finder window's file area that nothing covers
+                # (Detour came forward with the popover).
+                wins = windows()
+                candidates = [(fx + fwid * i / 8, fy + fh * j / 8) for j in range(1, 6) for i in range(1, 8)]
+                target = next((p for p in candidates if (top_at(p, wins) or {}).get("owner") == "Finder"), None)
+                if not target:
+                    check("finder: part of the Finder window is uncovered", False, json.dumps(fw[0]["cocoa"]))
+                if icon and target:
                     code = drag(icon, target, pid, "Finder")
                     time.sleep(2)
                     copied = os.path.join(finder_dir, "detour-task418-report.pdf")
@@ -236,6 +273,8 @@ def main():
                     f"(() => {{ const r = document.querySelector('{selector}').getBoundingClientRect();"
                     " return [r.x, r.y, r.width, r.height]; })()"))
                 rect = rect.get("value", rect) if isinstance(rect, dict) else rect
+                if isinstance(rect, str):
+                    rect = json.loads(rect)
                 s = snap()
                 web = s["browserWindows"][0]["webViewScreenRect"]
                 if not icon or not web or not isinstance(rect, list):
@@ -247,7 +286,9 @@ def main():
                 time.sleep(1.5)
                 title = call("evaluate_js", context=tab, expression="document.title")
                 title = title.get("value", title) if isinstance(title, dict) else title
-                check(f"page {selector}: the page got the file", code == 0 and str(title).startswith(expect)
+                check(f"page {selector}: press and release points hit-checked", code == 0,
+                      f"target={target} over {(top_at(target) or {}).get('owner')}")
+                effect(f"page {selector}: the page got the file", code == 0 and str(title).startswith(expect)
                       and "detour-task418-report.pdf" in str(title) and str(len(original_bytes)) in str(title),
                       f"exit={code} title={title}")
                 save_snap(f"after-page-{selector[1:]}")
@@ -269,17 +310,17 @@ def main():
             move(wx + 3, wy + wh / 2)          # the left edge: hover reveal
             time.sleep(1.2)
             w, _ = sidebar()
-            check("autohide: revealed by the edge hover", w["openedByHover"] and not w["sidebarCollapsed"],
-                  json.dumps(w))
+            effect("autohide: revealed by the edge hover", w["openedByHover"] and not w["sidebarCollapsed"],
+                   json.dumps(w))
             pop = open_popover()
             row, icon = report_icon(pop) if pop else (None, None)
             w, pops = sidebar()
-            check("autohide: popover open, sidebar held", bool(icon) and w["heldOpen"], json.dumps([w, pops]))
+            effect("autohide: popover open, sidebar held", bool(icon) and w["heldOpen"], json.dumps([w, pops]))
             if icon:
                 before = len(receiver_drops())
                 code = drag(icon, receiver_point, pid, receiver.pid)
                 time.sleep(2)
-                check("autohide: the drop reached the receiver", code == 0 and len(receiver_drops()) == before + 1)
+                effect("autohide: the drop reached the receiver", code == 0 and len(receiver_drops()) == before + 1)
                 w, pops = sidebar()
                 save_snap("autohide-after-drop")
                 note("autohide: right after the drop (pointer over the receiver)", json.dumps([w, pops]))
@@ -292,13 +333,15 @@ def main():
                 time.sleep(3)
                 w, pops = sidebar()
                 save_snap("autohide-after-page-click")
-                check("autohide: after a click on the page neither the popover nor the sidebar is stuck",
+                effect("autohide: after a click on the page neither the popover nor the sidebar is stuck",
                       code == 0 and not any(pops) and w["sidebarCollapsed"] and not w["heldOpen"],
                       json.dumps([w, pops]))
             call("run_menu_item", window_id=1, path=["View", "Toggle Sidebar"])
             time.sleep(1)
 
-        if "shots" in steps:
+        if "shots" in steps and dry:
+            note("shots", "skipped in a dry run")
+        elif "shots" in steps:
             for appearance in ("light", "dark"):
                 call("set_appearance", appearance=appearance)
                 time.sleep(1)

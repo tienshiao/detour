@@ -1,10 +1,16 @@
 // TASK-418: on-screen windows as JSON (owner, pid, title, number, bounds in
 // CG and Cocoa coordinates), front to back. Window titles need Screen
 // Recording for other apps' windows.
+// `winlist screen` prints the main screen's visible frame (Cocoa).
 // build: swiftc -O -o "$S/winlist" winlist.swift -framework AppKit
 import AppKit
 
 let mainHeight = NSScreen.screens[0].frame.height
+if CommandLine.arguments.dropFirst().first == "screen" {
+    let f = NSScreen.screens[0].visibleFrame
+    print("[\(f.minX), \(f.minY), \(f.width), \(f.height)]")
+    exit(0)
+}
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
     as? [[String: Any]] ?? []
 let out: [[String: Any]] = list.compactMap { info in

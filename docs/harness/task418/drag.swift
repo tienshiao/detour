@@ -7,6 +7,7 @@
 // usage: drag <fromX> <fromY> <toX> <toY> <pressPID> <dropOwner> [hoverSeconds]
 //        drag move <x> <y>        (pointer move only)
 //   A drag whose two points are the same is a click.
+//   TASK418_DRY_RUN=1: hit-check and print, post nothing.
 //   points in Cocoa screen coordinates (bottom-left of the main screen, what
 //   the probe's iconScreenRect and NSWindow frames use); pressPID must own the
 //   window under the press point; dropOwner (a PID or an owner name such as
@@ -19,8 +20,10 @@ import CoreGraphics
 
 let a = CommandLine.arguments
 // `drag move x y`: only moves the pointer there (no button), Cocoa coordinates.
+let dryRun = ProcessInfo.processInfo.environment["TASK418_DRY_RUN"] == "1"
 if a.count == 4, a[1] == "move", let x = Double(a[2]), let y = Double(a[3]) {
     guard x >= 62 else { print("REFUSED: left of x=62 (the Dock)"); exit(3) }
+    if dryRun { print("DRY RUN: would move to \(x),\(y)"); exit(0) }
     let p = CGPoint(x: x, y: NSScreen.screens[0].frame.height - y)
     CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved,
             mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
@@ -70,6 +73,7 @@ let atPress = windowAt(from), atDrop = windowAt(to)
 print("press over \(describe(atPress)); release over \(describe(atDrop))")
 guard atPress?.pid == pressPID else { print("REFUSED: the press point is not over pid \(pressPID)"); exit(3) }
 guard matchesDrop(atDrop) else { print("REFUSED: the release point is not over \(dropOwner)"); exit(3) }
+if dryRun { print("DRY RUN: checks passed, nothing posted"); exit(0) }
 
 let source = CGEventSource(stateID: .hidSystemState)
 func post(_ type: CGEventType, _ p: CGPoint) {
