@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-22T15:41:00Z'
-updated_date: '2026-11-24T11:39:00Z'
+updated_date: '2026-11-24T11:41:00Z'
 labels:
   - downloads
 dependencies: []
@@ -79,4 +79,10 @@ Implementation (agent-418, 2026-11-24, branch task-418):
 - DownloadPopoverViewController: opening moved from shouldSelectRow (now just false) to the table's click action. Proven in the test host: NSTableView sends its action with selection refused (a borderless window, the table's own tracking loop).
 - DownloadItem(record:): an empty saved path loads as nil (was the working directory).
 - No change to BrowserWindowController or the sidebar visibility code.
+
+Review and tests (2026-11-24, commit 42d4b0ed):
+- /code-review medium --fix: 3 nits fixed (a drag whose file was gone handed its release to the table after the row reconfigured the icon; a press survived a reconfigure for another file; the drag-start file check ignored the injected fileExists) + 2 regression tests.
+- Tests (sandbox off, screen locked): DownloadProxyIconTests 25/0, DownloadManagerTests 37/0 (2 new), DownloadWindowScopeTests 2/0, PrivateDownloadClosePolicyTests 10/0, PrivateDownloadCloseWindowTests 5/0, PrivateDownloadTransferTests 2/0 (timed out once under load in a combined run, passed alone and in the final run), AutomationWindowKindsTests 11/0, DownloadFlightStartTests 5/0. AutomationInputTests 22/23: testARightClickOnASidebarRowsLabelOrIconOpensTheRowsMenu fails alone too ('sidebar rows to settle', row animation; nothing in this change touches the sidebar) - re-run with the screen unlocked.
+- Runtime, screen LOCKED (harness build with docs/harness/task418 probe, isolated DetourVerify418-*, DETOUR_MCP=1, loopback fixture): locked-checks.py 14/14 PASS - real downloads report.pdf and notes.zzqq draggable at alpha 1 with Finder icons, slow.zip in flight dimmed 0.45; seeded rows: empty saved path loads with destination nil and is dimmed, completed with file gone dimmed, completed with file present draggable, failed with partial file dimmed; a Private window (endpoint opt-in in the run's own defaults domain) lists only its own download (draggable) and the normal popover does not list it; rows' effectiveAppearance follows set_appearance dark.
+- PENDING (needs the screen unlocked; runbook docs/harness/task418/README.md, drag-checks.py written but not yet run): real drags into DropReceiver, a Finder folder (copy vs move/alias), the page's drop zone and <input type=file>; AC #6 popover/auto-hidden sidebar after a drag out; light/dark captures of the popover; a plain click on a row opening the file in the running app; TextEdit/Mail by hand.
 <!-- SECTION:NOTES:END -->
