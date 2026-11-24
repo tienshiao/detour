@@ -133,13 +133,37 @@ def main():
         return r.returncode
 
     def open_popover():
-        """Activates Detour and opens window 1's popover (the probe's trigger)."""
+        """Activates Detour and opens window 1's popover (the probe's trigger),
+        once more if the first one never reaches the window server's list
+        (seen in a locked-screen dry run: the first popover of a launch was
+        not on screen at the icon's point after 5 s, later ones were)."""
+        pop = open_popover_once()
+        _, icon = report_icon(pop) if pop else (None, None)
+        if icon and (top_at(icon) or {}).get("pid") != pid:
+            print("   the popover is not on screen at the icon yet: opening it again", flush=True)
+            pop = open_popover_once()
+        return pop
+
+    def open_popover_once():
         open(probe + ".open", "w").close()
         locked.wait_for(lambda: not os.path.exists(probe + ".open"), 5)
         time.sleep(0.8)
         s = snap()
         pops = [p for p in (s or {}).get("popovers", []) if p["isVisible"]]
-        return pops[0] if pops else None
+        if not pops:
+            return None
+        # Several can be up (a transient popover closes on a click elsewhere,
+        # which a dry run never makes): the frontmost per the window server.
+        order = [w["number"] for w in windows()]
+        pops.sort(key=lambda p: order.index(p["windowNumber"]) if p["windowNumber"] in order else 10**6,
+                  reverse=True)
+        # The window server lists the popover only once it has faded in
+        # (seen in a dry run: the first press point was still over the app
+        # behind it); wait until the icon's point is over Detour.
+        _, icon = report_icon(pops[-1])
+        if icon:
+            locked.wait_for(lambda: (top_at(icon) or {}).get("pid") == pid, 5, step=0.2)
+        return pops[-1]
 
     def report_icon(pop):
         row = next((r for r in pop["rows"] if r["item"] == "detour-task418-report.pdf"), None)
