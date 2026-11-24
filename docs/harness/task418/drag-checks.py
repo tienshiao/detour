@@ -390,6 +390,9 @@ def main():
                     f"NSSplitView Subview Frames BrowserSplitView-{data_dir}"):
             subprocess.run(["defaults", "delete", "com.detourbrowser.mac", key], capture_output=True)
         subprocess.run(["defaults", "delete", f"com.detourbrowser.mac.{data_dir}"], capture_output=True)
+        plist = os.path.expanduser(f"~/Library/Preferences/com.detourbrowser.mac.{data_dir}.plist")
+        if os.path.exists(plist):
+            os.remove(plist)
         for path in glob.glob(os.path.expanduser("~/Downloads/detour-task418-*")):
             os.remove(path)
         shutil.rmtree(finder_dir, ignore_errors=True)
