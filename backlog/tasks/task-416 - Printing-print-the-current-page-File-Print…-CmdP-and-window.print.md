@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-20T05:52:00Z'
-updated_date: '2026-11-24T11:21:00Z'
+updated_date: '2026-11-24T11:54:00Z'
 labels:
   - printing
   - feature
@@ -54,3 +54,19 @@ Plan:
 6. Tests: PagePrintRulesTests (target, enablement, script decision, throttle with fake clock), PagePrinterTests with real web views printing panel-less to PDF (page count > 1 for a long page, frame print, internal page, PDF in tab, a Private window leaves history and session DB untouched, completion called exactly once on refuse/finish/tab close), registry/shortcut tests updated, WebKitDelegateReachabilityTests rows for the private selectors on both window controllers.
 7. /verify (needs an unlocked screen): menu and ⌘P sheet, Save as PDF offered (dismiss with Cancel only), window.print() from a page, split, Peek, second window, dark mode; wiki page features/printing.md + log.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implemented (commit 748087cc on branch task-416): registry command page.print (⌘P, File menu, palette, Settings > Shortcuts via the registry); PagePrintRules (target, enablement, window.print() decision) + ScriptPrintThrottle (per tab and site, 1 s doubling to 32 s, quiet-minute reset/prune); PagePrinter (operation, sheet runner, header/footer), ScriptPrint (once-only WebKit handler, window-close observer, scriptDialogDidBegin/End); BrowserWindowController+Printing and QuickDetourWindowController+Printing. Extension popups: no print (WebKit returns from print() at once). Spike kept in docs/harness/task416 (its panel mode presses Cancel). Wiki: features/printing.md.
+
+Decisions (AC #5): window.print() opens the panel only for a page the window shows live (the Peek while one is up, else the split panes it hosts) in a visible window with no sheet; a background/unselected tab, a hidden window or a covered page get nothing (the call returns at once, no tab switch). An iframe's print() prints that frame. One panel per page; back-off after each page-opened panel. AC #4: Print takes the web view first (ensureOwnsWebView), so a snapshot window prints the live page.
+
+Review (/code-review medium f88e3e92..09f88e59 --fix): 6 findings, all addressed — job-title fallback for data:/about: URLs, a misplaced test doc comment, the page behind a Peek could open a panel (now only the Peek), a window closed under the sheet could leave the page frozen (willClose observer, weakly held — a strong hold hung the dropped-completion test), throttle keyed by tab+site with pruning, hasDocument fallback without isLoading.
+
+Tests (all pass, 0 print jobs in lpstat before/after every run): PagePrintRulesTests 8, PagePrintingWindowTests 14, QuickDetourWindowTests 17 (1 new), WebKitDelegateReachabilityTests 4 (1 new), BrowserCommandRegistryTests 23, ShortcutConflictTests/ShortcutMenuTests/ShortcutsSettingsPaneTests/ShortcutBindingStoreTests/PaletteCommandsTests (19+22+10+22+44), PeekWindowCommandsTests 6, PaletteCommandWindowTests 9, BackForwardResponderTests 4.
+
+Incident: the spike's panel mode pressed Print once and sent a real job (#98) to the Brother printer at 03:19:55; cancelled within a minute. Tests and verify never press Print.
+
+PENDING (needs an unlocked screen): /verify of the real sheet (File menu item, ⌘P, Save as PDF offered — dismissed with Cancel only), window.print() from a page, Shortcuts pane row, dark mode.
+<!-- SECTION:NOTES:END -->
