@@ -61,8 +61,9 @@ split moves as a whole: both pane containers inside one `NSSplitView`.
 - `selectTab(id:)` runs in a background window **and** no member's container
   is parented anywhere (nobody is hosting it, so there is nothing to
   snapshot and nothing to steal);
-- a page action needs the live view: navigate, reload, back, forward and the
-  command palette's load all call `ensureOwnsWebView()` first;
+- a page action needs the live view: navigate, reload, back, forward,
+  [Print](../features/printing.md) and the command palette's load all call
+  `ensureOwnsWebView()` first;
 - split hosting has to converge (`refreshSplitHostingIfNeeded()`), but only
   in a window that already owns.
 

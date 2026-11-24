@@ -245,6 +245,9 @@ protocol CommandContext {
     var canOpenInSpace: Bool { get }
     /// The selected tab is in a split (normal or pinned).
     var selectedTabIsInSplit: Bool { get }
+    /// Print has a page to print and nothing in its way (TASK-416,
+    /// `PagePrintRules.canPrint`).
+    var canPrintPage: Bool { get }
     /// The values a parameterised command can be run on in this window, as
     /// the palette lists them (TASK-320 AC #3); empty when it has none here,
     /// and then the palette does not offer it.
@@ -275,6 +278,7 @@ extension CommandContext {
     var openInSpaceTitle: String { QuickDetourWindowController.openInMenuItemTitle }
     var canOpenInSpace: Bool { false }
     var selectedTabIsInSplit: Bool { false }
+    var canPrintPage: Bool { false }
     func commandChoices(for id: CommandID) -> [CommandChoice] { [] }
 }
 

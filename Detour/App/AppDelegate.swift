@@ -928,6 +928,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         add(commands.openInSpace, to: fileMenu)
         fileMenu.addItem(.separator())
         add(commands.importFromArc, to: fileMenu)
+        fileMenu.addItem(.separator())
+        add(commands.printPage, to: fileMenu)
         mainMenu.addItem(Self.menuBarItem(for: fileMenu))
 
         // Edit menu

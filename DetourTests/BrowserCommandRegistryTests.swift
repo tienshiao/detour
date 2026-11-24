@@ -53,6 +53,7 @@ nonisolated final class BrowserCommandRegistryTests: XCTestCase {
         "app.quit",
         "tab.new", "location.open", "tab.close", "tab.reopen-closed", "tab.toggle-pin", "tab.split-with",
         "window.new", "window.new-private", "quick-detour.new", "page.open-in-space", "app.import-from-arc",
+        "page.print",
         "edit.undo", "edit.redo", "edit.cut", "edit.copy", "tab.copy-url", "edit.paste", "edit.select-all",
         "find.show", "find.next", "find.previous",
         "sidebar.toggle", "page.reload", "page.zoom-reset", "page.zoom-in", "page.zoom-out",

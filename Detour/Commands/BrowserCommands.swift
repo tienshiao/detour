@@ -111,6 +111,13 @@ enum BrowserCommands {
     static let importFromArc = BrowserCommand(
         "app.import-from-arc", "Import from Arc…", action: #selector(AppDelegate.importFromArc(_:)),
         responder: .appDelegate(explicitTarget: false), symbol: "square.and.arrow.down")
+    /// The page in front: the Peek, else the selected tab (in a split, the
+    /// focused pane), as a sheet with the standard print panel, which also
+    /// saves PDFs (TASK-416). Disabled with no loaded page or a sheet up.
+    static let printPage = BrowserCommand(
+        "page.print", "Print…", key: KeyEquivalent("p"), action: #selector(BrowserWindowController.printPage(_:)),
+        responder: .windowController(CommandWindowKind.every),
+        aliases: ["save as pdf", "print page"], symbol: "printer", rule: { $0.canPrintPage })
 
     // MARK: - Edit
 
@@ -384,7 +391,7 @@ enum BrowserCommands {
         CommandMenu(title: "Detour", commands: [about, checkForUpdates, settings, hide, hideOthers, showAll, quit]),
         CommandMenu(title: "File", commands: [newTab, openLocation, closeTab, reopenClosedTab, togglePin,
                                               splitWithTab, newWindow, newPrivateWindow, newQuickDetourWindow, openInSpace,
-                                              importFromArc]),
+                                              importFromArc, printPage]),
         CommandMenu(title: "Edit", commands: [undo, redo, cut, copy, copyURL, paste, selectAll, find, findNext,
                                               findPrevious]),
         CommandMenu(title: "View", commands: [toggleSidebar, reload, actualSize, zoomIn, zoomOut]),

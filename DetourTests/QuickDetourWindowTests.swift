@@ -64,6 +64,36 @@ nonisolated final class QuickDetourWindowTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
+    // MARK: - Printing (TASK-416)
+
+    /// File › Print and the page's own `window.print()` reach the Quick
+    /// Detour's one page. Printed to a file with no panel: the real panel
+    /// would print to the default printer.
+    @MainActor func testPrintAndWindowPrintReachItsPage() async throws {
+        let base = try await serve()
+        let controller = open(makeProfile(), url: base)
+        try await waitForTitle("First", in: controller)
+        let savedPresenter = PagePrinter.presenter
+        let savedThrottle = PagePrinter.scriptThrottle
+        defer {
+            PagePrinter.presenter = savedPresenter
+            PagePrinter.scriptThrottle = savedThrottle
+        }
+        var jobs: [String] = []
+        PagePrinter.presenter = { operation, _, completion in
+            jobs.append(operation.jobTitle ?? "")
+            completion(false)
+        }
+
+        XCTAssertTrue(controller.canPrintPage)
+        controller.printPage(nil)
+        XCTAssertEqual(jobs, ["First"])
+
+        let webView = try XCTUnwrap(controller.tab?.webView)
+        _ = try await webView.evaluateJavaScript("window.print(); 1")
+        XCTAssertEqual(jobs, ["First", "First"])
+    }
+
     // MARK: - Opening
 
     @MainActor func testItOpensOnThePageWithNoPalette() throws {
