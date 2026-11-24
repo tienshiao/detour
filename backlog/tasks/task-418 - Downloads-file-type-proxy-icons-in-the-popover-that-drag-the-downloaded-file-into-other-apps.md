@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-22T15:41:00Z'
-updated_date: '2026-11-24T11:41:00Z'
+updated_date: '2026-11-24T11:56:00Z'
 labels:
   - downloads
 dependencies: []
@@ -85,4 +85,11 @@ Review and tests (2026-11-24, commit 42d4b0ed):
 - Tests (sandbox off, screen locked): DownloadProxyIconTests 25/0, DownloadManagerTests 37/0 (2 new), DownloadWindowScopeTests 2/0, PrivateDownloadClosePolicyTests 10/0, PrivateDownloadCloseWindowTests 5/0, PrivateDownloadTransferTests 2/0 (timed out once under load in a combined run, passed alone and in the final run), AutomationWindowKindsTests 11/0, DownloadFlightStartTests 5/0. AutomationInputTests 22/23: testARightClickOnASidebarRowsLabelOrIconOpensTheRowsMenu fails alone too ('sidebar rows to settle', row animation; nothing in this change touches the sidebar) - re-run with the screen unlocked.
 - Runtime, screen LOCKED (harness build with docs/harness/task418 probe, isolated DetourVerify418-*, DETOUR_MCP=1, loopback fixture): locked-checks.py 14/14 PASS - real downloads report.pdf and notes.zzqq draggable at alpha 1 with Finder icons, slow.zip in flight dimmed 0.45; seeded rows: empty saved path loads with destination nil and is dimmed, completed with file gone dimmed, completed with file present draggable, failed with partial file dimmed; a Private window (endpoint opt-in in the run's own defaults domain) lists only its own download (draggable) and the normal popover does not list it; rows' effectiveAppearance follows set_appearance dark.
 - PENDING (needs the screen unlocked; runbook docs/harness/task418/README.md, drag-checks.py written but not yet run): real drags into DropReceiver, a Finder folder (copy vs move/alias), the page's drop zone and <input type=file>; AC #6 popover/auto-hidden sidebar after a drag out; light/dark captures of the popover; a plain click on a row opening the file in the running app; TextEdit/Mail by hand.
+
+Follow-up (2026-11-24, commits fc1232d1, 5e560a73):
+- Correction to the note above: the first 14/14 locked run used a harness build made before the review fixes and the drag-source retain. Re-run on fc1232d1 + probe: locked-checks.py 14/14 PASS again.
+- New test testAPressOnARowsIconReachesTheIcon: the window's own hit test (AutomationInput.hitView, press current) at a row's icon returns the DownloadProxyIconView, not the table, for a draggable and a dimmed icon. DownloadProxyIconTests 26/0.
+- AutomationInputTests.testARightClickOnASidebarRowsLabelOrIconOpensTheRowsMenu fails the same way at f88e3e92 (before this task), screen locked: pre-existing, not caused by this change.
+- drag-checks.py dry run (TASK418_DRY_RUN=1, nothing posted, screen locked): press/release points hit-check for the receiver, the page's #drop and #f, and the auto-hide sequence; found and fixed: the first popover of a launch was not on screen at the icon's point (the script now waits and reopens once), and the receiver is now placed beside the window, not over it. The Finder step and the captures are not dry-run (they open Finder / need painting).
+- Still: no real drag session has started anywhere (tests replace the session; runtime is locked). ACs #2, #3, #6 and the drag/appearance part of #9 are entirely pending the unlocked run (docs/harness/task418/README.md).
 <!-- SECTION:NOTES:END -->
