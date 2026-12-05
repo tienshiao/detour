@@ -3,11 +3,11 @@ id: TASK-421
 title: >-
   Local files: open file:// URLs and HTML documents (open from Finder/Terminal,
   typed or pasted file:// URLs)
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-05T01:03:00Z'
-updated_date: '2026-12-05T01:56:00Z'
+updated_date: '2026-12-05T02:44:00Z'
 labels:
   - browser
   - navigation
