@@ -25,6 +25,9 @@ sources:
   - id: integration-tests
     resource: ../../DetourTests/LocalFileIntegrationTests.swift
     title: LocalFileIntegrationTests.swift
+  - id: click-tests
+    resource: ../../DetourTests/LocalFileLinkClickTests.swift
+    title: LocalFileLinkClickTests.swift
   - id: read-scope-spike
     resource: "Agent session notes, 2026-12-04: standalone WKWebView spike loading a file page three ways (not in the repository)"
     title: file:// read-scope spike
@@ -72,7 +75,7 @@ so trust is carried out of band: a tab is **armed** for one file
 
 | Entry point | Arms? | Callers |
 |---|---|---|
-| `BrowserTab.load(_:typed:allowingLocalFile: true)` | yes | the palette (window and Quick Detour, typed input only, not search or site-search URLs), the Quick Detour launcher, Open Documents through `openLink` (tab, Quick Detour, Quarantine, most recent space, new window), Cmd+click from a file page to another file, Opt-Cmd-click's Quick Detour copy of a file tab |
+| `BrowserTab.load(_:typed:allowingLocalFile: true)` | yes | the palette (window and Quick Detour, typed input only, not search or site-search URLs), the Quick Detour launcher, Open Documents through `openLink` (tab, Quick Detour, Quarantine, most recent space, new window), a modifier click from a file page to another file (the background tab, the Peek tab, the split pane), Opt-Cmd-click's Quick Detour copy of a file tab |
 | `BrowserTab.loadRecordedURL(_:)` | yes, if the URL is a file | URLs Detour recorded: reload retry, rebuilding a closed tab, a favourite's or pinned entry's home |
 | `wake()` / `loadIfStalled()` with the tab's own URL | yes | a slept or relaunched tab showing a file |
 | `BrowserTab.load(_:)` | **never**; returns without loading | extensions' `tabs.create`, a page's `window.open`, Cmd+click on a web page |
@@ -121,18 +124,30 @@ shortcut from bypassing the palette.
 
 ## Where they go
 
-Both window delegates decide file URLs first, before Cmd+click, Peek, Link
-Routes and the external-app hand-off (`file` is not in
-`ExternalAppLaunchPolicy.schemesLoadedInTheBrowser`). An allowed navigation
-happens where WebKit puts it; in a browser window a Cmd+click from a file
-page to another file opens a background tab through the trusted load. A
-Quick Detour navigates in place instead.
+Both window delegates decide file URLs first, before the modifier branches,
+the anchor Peek, Link Routes and the external-app hand-off (`file` is not in
+`ExternalAppLaunchPolicy.schemesLoadedInTheBrowser`). In a browser window an
+allowed link click then takes the branch `inPageLinkClickBranch` picks for a
+web link, through the trusted load (TASK-422):[^click-tests] Cmd opens a
+background tab, Shift a Peek (`showPeekOverlay(…, allowingLocalFile:)` loads
+a file through the Peek tab's own `load`, which arms it), Option a split
+pane. Opt-Cmd is a Cmd-click, since a Quick Detour takes web links only
+(TASK-300), as the link menu's Open Link in Quick Detour is. With a Peek up,
+Shift and Option keep the click in place, as for a web link. Any other
+allowed navigation happens where WebKit puts it; a Quick Detour navigates in
+place. A Peek Detour recorded itself (`peekURL`, re-presented after a tab
+switch, a relaunch or an Undo of Close Peek) loads its file the same trusted
+way.
+
+The tests drive these clicks with `AutomationInput`'s trusted mouse events:
+WebKit gives a script's synthetic `MouseEvent` no modifier flags in the
+navigation action.
 
 The link menu (`webView(_:createWebViewWith:…)`) opens a file link only when
 the requesting frame is a file page, and then through the trusted load: Open
 Link in New Tab, New Window, Split View and Quick Detour (a background tab for
-a file). A file link never peeks: the peek's fresh web view has no file page
-to vouch for it. Duplicate, a Quick Detour's Open in, and the sidebar's Quick
+a file). The menu's path never peeks a file (a `target=_blank` link on a
+pinned tab); Shift-click is the way to peek one. Duplicate, a Quick Detour's Open in, and the sidebar's Quick
 Detour copy pass the tab's own recorded file URL the same way.
 
 A document from another app goes through `resolveExternalLinkRoute` like a
@@ -162,9 +177,6 @@ tab did not load itself (`isNameableFailingURL`), since Reload arms
 
 # Gaps
 
-- Shift-click (Peek), Option-click (split) and Opt-Cmd-click from a file
-  page to another file navigate in place (the delegates' file branch returns
-  before the modifier branches); the link menu's actions work.
 - An extension popup asking to open a `file://` URL is ignored.
 - Forward into an error page re-attempts the original URL through plain
   `load(_:)`, which refuses a file; Reload works.
@@ -182,3 +194,4 @@ tab did not load itself (`isNameableFailingURL`), since Reload arms
 [^browser-tab]: BrowserTab.swift (load(_:typed:allowingLocalFile:), armedLocalFileURL, authorizesNavigation)
 [^integration-tests]: LocalFileIntegrationTests.swift
 [^policy]: LocalFileNavigationPolicy.swift (LocalFile, LocalFileNavigationPolicy)
+[^click-tests]: LocalFileLinkClickTests.swift

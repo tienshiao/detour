@@ -3126,7 +3126,9 @@ class BrowserWindowController: NSWindowController {
             presentPeekWebView(peekWebView, for: existingPeek, clickPoint: nil, animate: false)
             observePeekTab(existingPeek, for: tab)
         } else if let peekURL = tab.peekURL {
-            showPeekOverlay(url: peekURL, clickPoint: nil, interactionState: tab.peekInteractionState)
+            // A recorded Peek URL is Detour's own, as a tab's is (TASK-422).
+            showPeekOverlay(url: peekURL, clickPoint: nil, interactionState: tab.peekInteractionState,
+                            allowingLocalFile: LocalFile.isFileURL(peekURL))
         }
     }
 
@@ -3198,7 +3200,10 @@ class BrowserWindowController: NSWindowController {
         }
     }
 
-    func showPeekOverlay(url: URL, clickPoint: CGPoint? = nil, interactionState: Data? = nil) {
+    /// `allowingLocalFile` for a file page's link to a file, or a file Peek
+    /// Detour recorded itself (TASK-422).
+    func showPeekOverlay(url: URL, clickPoint: CGPoint? = nil, interactionState: Data? = nil,
+                         allowingLocalFile: Bool = false) {
         guard let tab = selectedTab, let space = activeSpace else { return }
 
         if let existingPeek = tab.peekTab, let peekWebView = existingPeek.webView {
@@ -3252,6 +3257,17 @@ class BrowserWindowController: NSWindowController {
 
         presentPeekWebView(peekWebView, for: newPeekTab, clickPoint: clickPoint, animate: true)
 
+        // A file goes through the Peek tab's own load, which arms it for that
+        // file (or refuses it); a web page keeps the plain request (TASK-422).
+        // Restored entries need no arming: the policy admits them as revisits.
+        let loadURL = {
+            if LocalFile.isFileURL(url) {
+                newPeekTab.load(url, allowingLocalFile: allowingLocalFile)
+            } else {
+                peekWebView.load(URLRequest(url: url))
+            }
+        }
+
         // Restore from interaction state if available, otherwise load URL
         if let interactionState,
            let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: interactionState) {
@@ -3259,10 +3275,10 @@ class BrowserWindowController: NSWindowController {
             if let state = unarchiver.decodeObject(forKey: NSKeyedArchiveRootObjectKey) {
                 peekWebView.interactionState = state
             } else {
-                peekWebView.load(URLRequest(url: url))
+                loadURL()
             }
         } else {
-            peekWebView.load(URLRequest(url: url))
+            loadURL()
         }
 
         tab.peekURL = url

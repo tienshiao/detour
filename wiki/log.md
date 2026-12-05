@@ -1,6 +1,7 @@
 # Wiki Update Log
 
 ## 2026-12-04
+* **Update**: TASK-422 — [Local files (file://)](features/local-files.md): a file page's modifier clicks on file links take the web branches (Peek, split, background tab; Opt-Cmd is Cmd) through the trusted load; gap removed; tests use AutomationInput's trusted clicks since synthetic MouseEvents carry no modifiers.
 * **Creation**: TASK-421 — [Local files (file://)](features/local-files.md): Open Documents and typed `file://` URLs open; whole-disk read access chosen by the user after a spike (`load(URLRequest)` and `loadFileURL(…, "/")` render the reported page's out-of-folder images, the parent-folder scope renders none); arming model shared with internal pages, a file page's own navigations trusted, extensions and automation refused; gaps (Peek/split from a file page, forward into an error page). Review follow-up: link menu and Duplicate carry file URLs; extensions get no file access (WebKit `_hasAccessToFileURLs` off, tested); documents skip routes (web pages only); the address bar names the file; history keeps web visits only.
 
 ## 2026-11-19

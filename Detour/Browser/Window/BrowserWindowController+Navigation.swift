@@ -51,19 +51,21 @@ extension BrowserWindowController: WKNavigationDelegate {
         }
 
         // A local file (TASK-421), decided as early and for the same reason:
-        // never routed, peeked or offered to an external application. A
-        // Cmd+click from a file page to another file opens a background tab,
-        // through the trusted load (the page asked; the new tab has no file
-        // page of its own to vouch for it). Every other allowed navigation
-        // happens where WebKit puts it.
+        // never routed or offered to an external application, and never
+        // peeked by the anchor intercept. An allowed link click takes the
+        // modifier branch a web link would (TASK-422): a background tab (Cmd,
+        // and Opt-Cmd, since a Quick Detour takes web links only), a Peek
+        // (Shift) or a split pane (Option), each through the trusted load:
+        // the page asked, and the new web view has no file page of its own to
+        // vouch for it. Every other allowed navigation happens where WebKit
+        // puts it, as does a modifier click a web link would also let through
+        // (Shift or Option while a Peek is up).
         if LocalFile.isFileURL(navigationAction.request.url) {
             guard let tab = tab(owning: webView), tab.authorizesNavigation(navigationAction, in: webView) else {
                 return .cancel
             }
-            if navigationAction.navigationType == .linkActivated,
-               navigationAction.modifierFlags.contains(.command),
-               let url = navigationAction.request.url, let space = activeSpace {
-                _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: true)
+            if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
+               openLocalFileLink(url, modifiers: navigationAction.modifierFlags, clickedTab: tab, firing: webView) {
                 return .cancel
             }
             return .allow
@@ -597,6 +599,34 @@ extension BrowserWindowController: WKNavigationDelegate {
         space.flatMap { store.tab(hosting: webView, in: $0) }
     }
 
+    /// A file page's link to another file, opened where its modifiers send a
+    /// web link (TASK-422); false when they keep it in place. The caller has
+    /// already authorized the navigation, so every load here is a trusted one.
+    private func openLocalFileLink(_ url: URL, modifiers flags: NSEvent.ModifierFlags,
+                                   clickedTab: BrowserTab, firing webView: WKWebView) -> Bool {
+        switch inPageLinkClickBranch(Self.linkClickModifiers(flags), target: url,
+                                     quickDetourClickEnabled: QuickDetourSettings.shared.isOptionCommandClickEnabled) {
+        case .quickDetour, .backgroundTab:
+            // `.quickDetour` is never chosen for a file; kept with Cmd so a
+            // later change to that rule cannot drop a click on the floor.
+            guard let space = activeSpace else { return false }
+            _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: true)
+            return true
+        case .peek:
+            guard let host = peekHostTab(firing: webView) else { return false }
+            presentPeek(of: url, on: host, firing: webView, allowingLocalFile: true)
+            return true
+        case .split:
+            guard peekOverlayView == nil, let space = activeSpace else { return false }
+            DispatchQueue.main.async { [weak self] in
+                self?.openLinkInSplit(url, from: clickedTab, in: space, allowingLocalFile: true)
+            }
+            return true
+        case .none:
+            return false
+        }
+    }
+
     /// The hosted pane a link activation fired from, for the peek branches
     /// (Shift+click, cross-host anchor): the selected tab or a pane of its split,
     /// never a peek's web view and never a background tab (TASK-48). Nil while a
@@ -616,7 +646,8 @@ extension BrowserWindowController: WKNavigationDelegate {
     /// pane while the selection names the other — fall back to selecting the pane
     /// outright rather than attaching the peek to the wrong tab. Deferred a turn so
     /// the policy decision returns before the view hierarchy changes.
-    func presentPeek(of url: URL, on tab: BrowserTab, firing webView: WKWebView) {
+    /// `allowingLocalFile` for a file page's link to a file (TASK-422).
+    func presentPeek(of url: URL, on tab: BrowserTab, firing webView: WKWebView, allowingLocalFile: Bool = false) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if tab.id != self.selectedTabID {
@@ -629,7 +660,7 @@ extension BrowserWindowController: WKNavigationDelegate {
             let clickPoint = self.window.map {
                 self.contentContainerView.convert($0.mouseLocationOutsideOfEventStream, from: nil)
             }
-            self.showPeekOverlay(url: url, clickPoint: clickPoint)
+            self.showPeekOverlay(url: url, clickPoint: clickPoint, allowingLocalFile: allowingLocalFile)
         }
     }
 
