@@ -18,8 +18,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Which Get URL events carry the links that launched Detour (TASK-304).
     private var launchLinks = LaunchLinkTracker()
     /// Links from other apps that arrived while launching, opened once the
-    /// session is restored, with the sender read when each arrived.
-    private var linksAwaitingLaunch: [(urls: [URL], sourceApp: String?)] = []
+    /// session is restored, with the sender read when each arrived, and
+    /// whether they came as documents (Open Documents), which may be local
+    /// files (TASK-421).
+    private var linksAwaitingLaunch: [(urls: [URL], sourceApp: String?, asDocuments: Bool)] = []
     /// File > New Quick Detour Window.
     private(set) var quickDetourMenuItem: NSMenuItem?
     /// Applies the user's shortcuts to the menu bar when they change (TASK-327).
@@ -219,7 +221,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let awaiting = linksAwaitingLaunch
         linksAwaitingLaunch = []
         for links in awaiting {
-            openExternalURLs(links.urls, sourceApp: links.sourceApp, launchedDetour: true)
+            openExternalURLs(links.urls, sourceApp: links.sourceApp, launchedDetour: true,
+                             allowingLocalFiles: links.asDocuments)
         }
 
         // The automation endpoint (TASK-228.1): off unless the user turned it
@@ -405,11 +408,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A new window with `url` in a tab; a Private one when `incognito` (a
     /// link routed to Private), which has its own space.
-    func createNewWindowWithURL(_ url: URL, incognito: Bool = false) {
+    func createNewWindowWithURL(_ url: URL, incognito: Bool = false, allowingLocalFile: Bool = false) {
         let wc = BrowserWindowController(incognito: incognito)
         assignDefaultSpace(to: wc)
         if let space = wc.activeSpace {
-            let tab = TabStore.shared.addTab(in: space, url: url)
+            let tab = TabStore.shared.addTab(in: space, url: url, allowingLocalFile: allowingLocalFile)
             wc.selectTab(id: tab.id)
         }
         wc.showWindow(nil)
@@ -509,19 +512,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let launchedDetour = launchLinks.isLaunchLink(senderPID: senderPID,
                                                       now: ProcessInfo.processInfo.systemUptime)
         if launching {
-            linksAwaitingLaunch.append((urls, sender))
+            linksAwaitingLaunch.append((urls, sender, false))
         } else {
             openExternalURLs(urls, sourceApp: sender, launchedDetour: launchedDetour)
         }
     }
 
-    /// Documents opened from Finder or the Dock (Open Documents), and any
-    /// URLs AppKit still hands over this way. Get URL events go to
+    /// Documents opened from Finder, the Dock or `open` (Open Documents), and
+    /// any URLs AppKit still hands over this way. Get URL events go to
     /// `handleGetURLEvent` instead. The sender is read from the event being
-    /// handled; only web URLs are opened (a file URL is ignored, as before).
+    /// handled. A local file opens like a link from that app (TASK-421): a
+    /// document is the one way another app may hand Detour a `file://` URL;
+    /// a Get URL event naming one is still ignored. One that launched Detour
+    /// waits for the session, as a launching link does.
     func application(_ application: NSApplication, open urls: [URL]) {
         let sender = Self.bundleID(ofLinkSender: linkSenderPID(of: NSAppleEventManager.shared().currentAppleEvent))
-        openExternalURLs(urls, sourceApp: sender)
+        if launchLinks.isLaunching {
+            linksAwaitingLaunch.append((urls, sender, true))
+        } else {
+            openExternalURLs(urls, sourceApp: sender, allowingLocalFiles: true)
+        }
     }
 
     /// The bundle ID of the running app with `senderPID`, by `linkSenderBundleID`.
@@ -534,19 +544,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// on its own. `sourceApp` is the sender's bundle ID, nil when unknown;
     /// `launchedDetour` marks the links that launched Detour, which fail
     /// closed to Quarantine without a known sender wherever a From app route
-    /// to Quarantine cannot be ruled out (TASK-304). The decisions
-    /// are the pure `resolveExternalLinkRoute` and `linkPlacement`.
-    func openExternalURLs(_ urls: [URL], sourceApp: String?, launchedDetour: Bool = false) {
+    /// to Quarantine cannot be ruled out (TASK-304). `allowingLocalFiles`
+    /// for documents (Open Documents), which may be `file://` URLs (TASK-421);
+    /// those carry no host, so only a From app route or the Default places them.
+    /// The decisions are the pure `resolveExternalLinkRoute` and `linkPlacement`.
+    func openExternalURLs(_ urls: [URL], sourceApp: String?, launchedDetour: Bool = false,
+                          allowingLocalFiles: Bool = false) {
         let store = TabStore.shared
         for url in urls {
             // Case-insensitive: LaunchServices hands over "HTTPS://…" as typed.
-            guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { continue }
+            guard let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" || (allowingLocalFiles && scheme == LocalFile.scheme)
+            else { continue }
             let decision = resolveExternalLinkRoute(url: url, sourceApp: sourceApp, launchedDetour: launchedDetour,
                                                     routes: store.linkRoutes.routes,
                                                     defaultTarget: store.linkRoutes.defaultTarget,
                                                     context: store.linkRouteContext)
             log.info("External link from \(sourceApp ?? "no known sender", privacy: .public)\(launchedDetour ? " (launched Detour)" : "", privacy: .public): \(String(describing: decision), privacy: .public)")
-            openLink(url, routedTo: decision)
+            openLink(url, routedTo: decision, allowingLocalFile: LocalFile.isFileURL(url))
         }
     }
 
@@ -558,18 +573,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// space a routed click came from, which a quarantine's Open in names.
     /// `sourceWindow` is the window a routed click came from, which comes to
     /// the front again if the link turns out to be a download (TASK-205).
+    /// `allowingLocalFile` is for a `file://` URL the user asked for — a
+    /// document from another app, a typed URL (TASK-421); a routed click never
+    /// carries one (the navigation delegates decide file URLs before routing).
     func openLink(_ url: URL, routedTo decision: LinkRouteDecision, typed: Bool = false, from sourceSpace: Space? = nil,
-                  sourceWindow: BrowserWindowController? = nil) {
+                  sourceWindow: BrowserWindowController? = nil, allowingLocalFile: Bool = false) {
         // Not a tab in a space, so not the placement's windows (TASK-193.5).
         // The resolver sends only links from other apps here.
         if decision == .quickDetour {
-            openInQuickDetour(url, typed: typed)
+            openInQuickDetour(url, typed: typed, allowingLocalFile: allowingLocalFile)
             return
         }
         // Nor a quarantine (TASK-194): links from other apps and routed
         // clicks, never typed URLs (the resolver's rule).
         if decision == .quarantine {
-            openInQuarantine(url, from: sourceSpace)
+            openInQuarantine(url, from: sourceSpace, allowingLocalFile: allowingLocalFile)
             return
         }
         let spacesBefore = Dictionary(uniqueKeysWithValues: browserWindowsByRecency.map {
@@ -578,7 +596,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         var placedTab: BrowserTab?
         let placed = placeTab(routedTo: decision) { space in
             let tab = TabStore.shared.addTab(in: space)
-            tab.load(url, typed: typed)
+            tab.load(url, typed: typed, allowingLocalFile: allowingLocalFile)
             placedTab = tab
             return tab
         }
@@ -596,7 +614,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 sourceWindow: sourceWindow, placedWindow: wc)
         }
         // Never the most recent (normal) space for a link routed to Private.
-        if placed == nil, decision != .privateWindow { openInMostRecentSpace(url) }
+        if placed == nil, decision != .privateWindow { openInMostRecentSpace(url, allowingLocalFile: allowingLocalFile) }
     }
 
     /// Puts the windows back after a routed tab closed because its link was a
@@ -747,7 +765,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Private (`QuickDetour.profileForRoutedLink`) — whose Open in names the
     /// most recent normal window's space when it is that profile's. In front
     /// of Detour's windows, as a placed tab's window is.
-    private func openInQuickDetour(_ url: URL, typed: Bool) {
+    private func openInQuickDetour(_ url: URL, typed: Bool, allowingLocalFile: Bool) {
         let store = TabStore.shared
         var windowProfiles: [Profile] = NSApp.orderedWindows.compactMap { window in
             switch window.windowController {
@@ -765,32 +783,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .compactMap { $0.isIncognito ? nil : $0.activeSpace }
             .first { $0.profileID == profile.id }
         log.info("Link routed to Quick Detour on profile \(profile.id.uuidString, privacy: .public)")
-        QuickDetourWindowController.open(profile: profile, sourceSpace: sourceSpace, url: url, typed: typed)
+        QuickDetourWindowController.open(profile: profile, sourceSpace: sourceSpace, url: url, typed: typed,
+                                         allowingLocalFile: allowingLocalFile)
     }
 
     /// A link that Link Routes send to Quarantine (TASK-194): a new quarantine
     /// window on the Private profile with a store of its own, in front of
     /// Detour's windows. Its Open in names the space the link was clicked in,
     /// else the most recent normal window's space.
-    private func openInQuarantine(_ url: URL, from clickedIn: Space?) {
+    private func openInQuarantine(_ url: URL, from clickedIn: Space?, allowingLocalFile: Bool) {
         let store = TabStore.shared
         let sourceSpace = clickedIn ?? browserWindowsByRecency.lazy.compactMap { $0.isIncognito ? nil : $0.activeSpace }.first
         log.info("Link routed to Quarantine")
         QuickDetourWindowController.openQuarantine(url: url, privateProfile: store.ensureIncognitoProfile(),
-                                                   sourceSpace: sourceSpace)
+                                                   sourceSpace: sourceSpace, allowingLocalFile: allowingLocalFile)
     }
 
     /// What a link from another app did before routes, kept exactly (the Most
     /// Recent Space target, TASK-191.2): a tab in the key browser window's
     /// active space, else a new window. With Detour in the background there is
     /// no key window, so that is a new window (unchanged from before routes).
-    private func openInMostRecentSpace(_ url: URL) {
+    private func openInMostRecentSpace(_ url: URL, allowingLocalFile: Bool) {
         if let wc = keyBrowserWindowController,
            let space = wc.activeSpace {
-            let tab = TabStore.shared.addTab(in: space, url: url)
+            let tab = TabStore.shared.addTab(in: space, url: url, allowingLocalFile: allowingLocalFile)
             wc.selectTab(id: tab.id)
         } else {
-            createNewWindowWithURL(url)
+            createNewWindowWithURL(url, allowingLocalFile: allowingLocalFile)
         }
     }
 

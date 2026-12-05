@@ -252,6 +252,7 @@ derived natively from the tab that sent the message, never from the message.
 - [BrowserTab](../architecture/browser-tab.md) - web view creation, wake, and the tab's own navigation delegate.
 - [Command palette](./command-palette.md) - the typed-URL route into `loadInternalPage`.
 - [Opening tabs and windows](../extensions/opening-tabs-and-windows.md) - the extension tab and window API that refuses `detour://`.
+- [Local files (file://)](./local-files.md) - the same arming model for `file://` pages (TASK-421).
 
 [^delegate-spike]: WKWebView delegate and custom-scheme spike
 [^task-231-5]: TASK-231.5

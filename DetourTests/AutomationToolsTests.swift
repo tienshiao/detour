@@ -348,6 +348,20 @@ nonisolated final class AutomationToolsTests: XCTestCase {
         XCTAssertEqual(unknownWindow, "unknown_window")
     }
 
+    /// A file:// URL loads when typed in the palette (TASK-421), never from
+    /// automation: the page could read the whole disk for the client.
+    @MainActor func testOpenURLRefusesALocalFile() async throws {
+        let f = try makeFixture()
+        let before = f.a.tabs.count
+        for inPlace in [false, true] {
+            let code = try await errorCode(f, "open_url", ["window_id": .int(f.windowID),
+                                                           "url": "file:///private/tmp/index.html",
+                                                           "in_place": .bool(inPlace)])
+            XCTAssertEqual(code, "invalid_arguments")
+        }
+        XCTAssertEqual(f.a.tabs.count, before, "nothing opened")
+    }
+
     // MARK: run_menu_item
 
     /// A menu bar with a Spaces menu whose items go to the window's responder

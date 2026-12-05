@@ -609,8 +609,10 @@ extension BrowserWindowController: TabSidebarDelegate {
     /// page the tab shows (the History page) opens as one.
     func tabSidebar(_ sidebar: TabSidebarViewController, didRequestQuickDetourCopyOf url: URL) {
         guard let space = activeSpace, let profile = space.profile else { return }
+        // The tab's own recorded URL: a local file it shows comes too (TASK-421).
         QuickDetourWindowController.open(profile: profile, sourceSpace: space, url: url,
-                                         typed: InternalPage(url: url) != nil)
+                                         typed: InternalPage(url: url) != nil,
+                                         allowingLocalFile: LocalFile.isFileURL(url))
     }
 
     func tabSidebar(_ sidebar: TabSidebarViewController, didClickFavoriteAt index: Int) {

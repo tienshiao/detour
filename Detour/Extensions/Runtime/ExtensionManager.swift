@@ -428,6 +428,10 @@ class ExtensionManager: NSObject, WKWebExtensionControllerDelegate {
     /// letter, so the message does not start with the scheme.
     static let javaScriptURLRefusal = "Cannot load a javascript: URL; use chrome.scripting.executeScript instead"
 
+    /// `tabs.create`, `tabs.update` and `windows.create` refuse local files
+    /// (TASK-421): only the user opens a `file://` page.
+    static let localFileURLRefusal = "Cannot open a file:// URL"
+
     static func nativeHostForbiddenError() -> NSError {
         extensionError(nativeHostForbiddenMessage)
     }
@@ -2635,6 +2639,12 @@ class ExtensionManager: NSObject, WKWebExtensionControllerDelegate {
             completionHandler(nil, Self.extensionError("Cannot open a \(InternalPage.scheme):// URL"))
             return
         }
+        // Nor a local file (TASK-421): a file page reads the whole disk, and
+        // only the user may open one. `BrowserTab.load(_:)` refuses it too.
+        guard !LocalFile.isFileURL(url) else {
+            completionHandler(nil, Self.extensionError(Self.localFileURLRefusal))
+            return
+        }
         guard !Self.isJavaScriptURL(url) else {
             completionHandler(nil, Self.extensionError(Self.javaScriptURLRefusal))
             return
@@ -2696,6 +2706,10 @@ class ExtensionManager: NSObject, WKWebExtensionControllerDelegate {
         // dropping the URL left an empty window reported as a success.
         guard !configuration.tabURLs.contains(where: { InternalPage.isInternal($0) }) else {
             completionHandler(nil, Self.extensionError("Cannot open a \(InternalPage.scheme):// URL"))
+            return
+        }
+        guard !configuration.tabURLs.contains(where: { LocalFile.isFileURL($0) }) else {
+            completionHandler(nil, Self.extensionError(Self.localFileURLRefusal))
             return
         }
         guard !configuration.tabURLs.contains(where: Self.isJavaScriptURL) else {

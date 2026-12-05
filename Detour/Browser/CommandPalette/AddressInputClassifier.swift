@@ -10,7 +10,8 @@ enum AddressInputClassifier {
 
     /// The URL `input` denotes, or nil when it should be searched for.
     ///
-    /// - Explicit `http://` / `https://` input is taken as written.
+    /// - Explicit `http://` / `https://` input is taken as written, and so is
+    ///   `file://` input naming a path.
     /// - Otherwise the host (everything before the first `/`, `?` or `#`, minus
     ///   any `user@`) decides: `localhost`, an IP literal, a dotted name, or any
     ///   non-numeric name carrying a valid explicit port is a URL. A dotless word
@@ -27,6 +28,14 @@ enum AddressInputClassifier {
         let lowered = text.lowercased()
         if lowered.hasPrefix("http://") || lowered.hasPrefix("https://") {
             return URL(string: text)
+        }
+
+        // A local file, typed or pasted as a URL (TASK-421): `file:///path`,
+        // taken as written. Loading it is still `BrowserTab.load`'s decision,
+        // which lets a file through only for the user's own input. A bare path
+        // is searched for, as before.
+        if lowered.hasPrefix("file://"), let url = URL(string: text), !url.path.isEmpty {
+            return url
         }
 
         // One of Detour's own pages, typed out: `detour://history` means it

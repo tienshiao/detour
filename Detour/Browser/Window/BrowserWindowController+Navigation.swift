@@ -50,6 +50,25 @@ extension BrowserWindowController: WKNavigationDelegate {
             return allowed ? .allow : .cancel
         }
 
+        // A local file (TASK-421), decided as early and for the same reason:
+        // never routed, peeked or offered to an external application. A
+        // Cmd+click from a file page to another file opens a background tab,
+        // through the trusted load (the page asked; the new tab has no file
+        // page of its own to vouch for it). Every other allowed navigation
+        // happens where WebKit puts it.
+        if LocalFile.isFileURL(navigationAction.request.url) {
+            guard let tab = tab(owning: webView), tab.authorizesNavigation(navigationAction, in: webView) else {
+                return .cancel
+            }
+            if navigationAction.navigationType == .linkActivated,
+               navigationAction.modifierFlags.contains(.command),
+               let url = navigationAction.request.url, let space = activeSpace {
+                _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: true)
+                return .cancel
+            }
+            return .allow
+        }
+
         // A page of the extension whose configuration built this web view,
         // asked for by a frame that is not the extension's: web content its
         // page embeds (TASK-382). The tab's rule, shared with its own delegate.

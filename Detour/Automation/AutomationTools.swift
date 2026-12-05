@@ -582,6 +582,12 @@ final class AutomationTools {
                 guard let url = controller.directURL(from: input) else {
                     throw AutomationToolError(.invalidArguments, "Not a URL: \(input)")
                 }
+                // Typed in the palette a file loads (TASK-421); from
+                // automation it would hand the client every file a page can
+                // read, which is the whole disk.
+                guard !LocalFile.isFileURL(url) else {
+                    throw AutomationToolError(.invalidArguments, "Cannot open a file:// URL: \(input)")
+                }
                 guard controller.activeSpace != nil else {
                     throw AutomationToolError(.unknownSpace, "Window \(windowID) shows no space")
                 }

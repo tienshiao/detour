@@ -97,8 +97,10 @@ and opens it at the end of that method, once the session is restored and
 the routes are loaded; at that point Detour was active with its restored
 window key in every TASK-304 run, so a Most Recent Space link opened a tab
 there rather than a second window. Open Documents events (an `.html` file
-from Finder or the Dock) still reach `application(_:open:)`, which opens
-only web URLs, so a file is ignored, as it was before.
+from Finder, the Dock or `open <path>`) still reach `application(_:open:)`;
+since TASK-421 a local file there is routed like a link from the sending app
+(no host, so a From app route or the Default), see
+[Local files](./local-files.md).
 
 Activation: `open -a` activated Detour before the event was handled (a key
 window existed); `NSWorkspace.open` with `activates = false` and a raw Apple

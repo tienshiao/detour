@@ -111,7 +111,8 @@ window opens on the caller's profile's own space
 Links from other apps arrive through `handleGetURLEvent` (the Get URL Apple
 event, installed in `applicationWillFinishLaunching`, TASK-304) and
 documents through `application(_:open:)`. Both call `openExternalURLs`,
-which keeps only `http` and `https` URLs and routes each through
+which keeps only `http` and `https` URLs (and, for documents, `file` URLs:
+[Local files](../features/local-files.md), TASK-421) and routes each through
 `resolveExternalLinkRoute` and `openLink` ([Link Routes](../features/link-routing-external-links.md):
 a space, Quick Detour, quarantine or a new window). Links that arrive during
 launch wait in `linksAwaitingLaunch` until the session is restored. The app

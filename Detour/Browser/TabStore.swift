@@ -2967,11 +2967,14 @@ class TabStore {
         return insertionIndex
     }
 
+    /// `allowingLocalFile` only for a `file://` URL the user asked for
+    /// (`BrowserTab.load(_:typed:allowingLocalFile:)`, TASK-421): this is also
+    /// what an extension's `tabs.create` and a page's `window.open` reach.
     @discardableResult
-    func addTab(in space: Space, url: URL? = nil, parentID: UUID? = nil) -> BrowserTab {
+    func addTab(in space: Space, url: URL? = nil, parentID: UUID? = nil, allowingLocalFile: Bool = false) -> BrowserTab {
         let tab = BrowserTab(configuration: space.makeWebViewConfiguration())
         insertTab(tab, in: space, parentID: parentID)
-        if let url { tab.load(url) }
+        if let url { tab.load(url, allowingLocalFile: allowingLocalFile) }
         return tab
     }
 

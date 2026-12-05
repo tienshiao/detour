@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-05T01:03:00Z'
-updated_date: '2026-12-05T01:08:00Z'
+updated_date: '2026-12-05T01:12:00Z'
 labels:
   - browser
   - navigation
@@ -41,6 +41,19 @@ Provenance matters: BrowserTab.load(url) is also reached by page-created tabs, e
 - [ ] #5 A missing or unreadable file shows the error page; a file:// tab survives relaunch, sleep/wake and reload; the address bar, favicon and history handle the hostless URL sensibly
 - [ ] #6 Verified at runtime with /verify in an isolated DETOUR_DATA_DIR instance (document delivered to that instance, not the production app)
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Pure rule LocalFileNavigationPolicy (Browser/LocalFileNavigationPolicy.swift): a file:// navigation is allowed when the tab was armed for that file, when the requesting frame's document is itself a file:// page, or as a back/forward/reload revisit of a session entry; everything else refused. Unit tests (positive + negative).
+2. BrowserTab: plain load(_:) refuses file URLs (as it does detour://); load(_:typed:allowingLocalFile:) arms; loadRecordedURL, wake and loadIfStalled arm recorded file URLs; authorizesNavigation applies the rule and spends the arming; a failure never switches lastAttemptedURL to a file URL a web page chose.
+3. Both navigation delegates (window, Quick Detour) decide file URLs first, like internal pages (no routes, peek, external-app hand-off); Cmd+click file→file in a window opens a background tab through the trusted path.
+4. Trusted entry points: palette submit (window + Quick Detour), Open Documents (application(_:open:), queued while launching like Get URL links) → openLink → tab/Quick Detour/Quarantine/most-recent-space/new window, each passing allowingLocalFile.
+5. AddressInputClassifier: file:// input is a URL (Go to row).
+6. Extensions: tabs.create / tabs.update / windows.create refuse file:// with an error (tests in real extension context, mirroring the detour:// refusals).
+7. Integration tests with real WKWebViews against a temp-dir fixture: armed load renders incl. an image outside the folder, web page cannot navigate/embed a file, unarmed load refused, sleep/wake + restore, missing file → error page.
+8. /verify in an isolated DETOUR_DATA_DIR instance: open a document into it, type a file:// URL, check address bar/history/favicon.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 

@@ -33,6 +33,13 @@ extension QuickDetourWindowController: WKNavigationDelegate {
         if InternalPage.isInternal(action.request.url) {
             return page?.authorizesNavigation(action, in: webView) == true ? .allow : .cancel
         }
+        // A local file (TASK-421): the same rule, before Cmd+click, the
+        // quarantine's tracking rewrite and the external-app hand-off. A
+        // Cmd+click to another file navigates here: a new window's page has
+        // no file page to vouch for it.
+        if LocalFile.isFileURL(action.request.url) {
+            return page?.authorizesNavigation(action, in: webView) == true ? .allow : .cancel
+        }
 
         // Cmd+click: another Quick Detour on the same profile, as a browser
         // window's opens a background tab. It names the same space in Open in

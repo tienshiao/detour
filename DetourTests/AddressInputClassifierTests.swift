@@ -19,6 +19,22 @@ nonisolated final class AddressInputClassifierTests: XCTestCase {
         XCTAssertEqual(url("LOCALHOST:4000"), "http://LOCALHOST:4000")
     }
 
+    // MARK: - Local files (TASK-421)
+
+    @MainActor func testFileURLsAreTakenAsWritten() {
+        XCTAssertEqual(url("file:///private/tmp/ui-review/index.html"), "file:///private/tmp/ui-review/index.html")
+        XCTAssertEqual(url("  file:///Users/me/page.html#s1  "), "file:///Users/me/page.html#s1")
+        XCTAssertEqual(url("FILE:///tmp/a.html"), "FILE:///tmp/a.html")
+        XCTAssertEqual(url("file:///tmp/a%20b.html"), "file:///tmp/a%20b.html")
+    }
+
+    @MainActor func testFileInputWithoutAPathOrAsABarePathSearches() {
+        XCTAssertNil(url("file://"))
+        XCTAssertNil(url("file:"))
+        XCTAssertNil(url("/private/tmp/index.html"))
+        XCTAssertNil(url("file:///tmp/a b.html"), "whitespace is a search, as for any input")
+    }
+
     // MARK: - Explicit ports
 
     @MainActor func testDotlessHostWithPortNavigatesOverHTTP() {

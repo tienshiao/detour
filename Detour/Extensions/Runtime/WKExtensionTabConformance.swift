@@ -111,6 +111,13 @@ extension BrowserTab: WKWebExtensionTab {
             completionHandler(ExtensionManager.extensionError("Cannot navigate to a \(InternalPage.scheme):// URL"))
             return
         }
+        // A local file (TASK-421): only the user may open one. This loads the
+        // web view directly, so `BrowserTab.load(_:)`'s refusal does not apply,
+        // and the policy would take a file page's own document for the asker.
+        guard !LocalFile.isFileURL(url) else {
+            completionHandler(ExtensionManager.extensionError(ExtensionManager.localFileURLRefusal))
+            return
+        }
         // Loading it would run the script in this tab's page (TASK-225).
         guard !ExtensionManager.isJavaScriptURL(url) else {
             completionHandler(ExtensionManager.extensionError(ExtensionManager.javaScriptURLRefusal))

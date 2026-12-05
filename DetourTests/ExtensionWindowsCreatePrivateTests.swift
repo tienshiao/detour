@@ -12,7 +12,7 @@ import WebKit
 /// (TASK-223), never on the space of another profile's window in front.
 ///
 /// Also the `javascript:` URL refusals of `windows.create`, `tabs.create`
-/// and `tabs.update` (TASK-225).
+/// and `tabs.update` (TASK-225), and their `file://` refusals (TASK-421).
 ///
 /// Real contexts through the production wiring (`Profile.extensionController`
 /// with `ExtensionManager` as its delegate), asked from the service worker and
@@ -678,6 +678,9 @@ nonisolated final class ExtensionWindowsCreatePrivateTests: XCTestCase {
     /// `retainedProfiles`). With three more of them here, QuickDetourExtensionTests
     /// run after this suite in one process timed out on page loads, its
     /// occluded windows' loads never finishing on a loaded machine (TASK-225).
+    ///
+    /// The same three refuse a `file://` URL (TASK-421): a file page reads the
+    /// whole disk, and only the user opens one. Here too, so no profile more.
     @MainActor func testJavaScriptURLsAreRefusedByWindowsCreateTabsCreateAndTabsUpdate() async throws {
         let ext = try await makeExtension()
         let normal = makeProfile("JavaScript URLs")
@@ -728,6 +731,41 @@ nonisolated final class ExtensionWindowsCreatePrivateTests: XCTestCase {
         let title = try await tab.webView?.evaluateJavaScript("document.title") as? String
         XCTAssertEqual(title, "Looked Up")
         XCTAssertEqual(tab.url, url)
+
+        // file:// URLs (TASK-421), naming a file that exists.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ExtFileURL-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        tempDirs.append(dir)
+        let file = dir.appendingPathComponent("local.html")
+        try Data("<title>Local</title>local".utf8).write(to: file)
+        let tabsBefore = space.tabs.count
+        for urls in [[file.absoluteString], [url.absoluteString, file.absoluteString]] {
+            for transport in Transport.allCases {
+                for form in Form.allCases {
+                    let created = try await create(["url": urls], via: transport, form: form, page: page)
+                    XCTAssertTrue(created.error?.contains("file://") ?? false,
+                                  "\(created.label): \(String(describing: created.error))")
+                    XCTAssertNil(created.window, created.label)
+                    XCTAssertEqual(created.opened.count, 0, created.label)
+                    closeBrowserWindows()
+                }
+            }
+        }
+        browserWindow(showing: space)
+        for transport in Transport.allCases {
+            for form in Form.allCases {
+                let created = try await call("tabs.create", [["url": file.absoluteString]],
+                                             via: transport, form: form, page: page)
+                assertRefusedALocalFileURL(created)
+                let updated = try await call("tabs.update", [tabID, ["url": file.absoluteString]],
+                                             via: transport, form: form, page: page)
+                assertRefusedALocalFileURL(updated)
+            }
+        }
+        XCTAssertEqual(space.tabs.count, tabsBefore, "\(space.tabs.map { $0.url?.absoluteString ?? "nil" })")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(tab.url, url)
+        XCTAssertEqual(tab.webView?.url, url)
     }
 
     // MARK: - tabs.create's space (TASK-226)
@@ -782,6 +820,13 @@ nonisolated final class ExtensionWindowsCreatePrivateTests: XCTestCase {
             }
         }
         XCTAssertTrue(frontSpace.tabs.isEmpty, "\(frontSpace.tabs.map(\.url))")
+    }
+
+    @MainActor private func assertRefusedALocalFileURL(_ called: Called, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(called.error?.contains("file://") ?? false,
+                      "\(called.label): \(String(describing: called.error)) \(String(describing: called.value))",
+                      file: file, line: line)
+        XCTAssertNil(called.value, called.label, file: file, line: line)
     }
 
     @MainActor private func assertRefusedAJavaScriptURL(_ called: Called, file: StaticString = #filePath, line: UInt = #line) {

@@ -44,7 +44,9 @@ final class QuickDetourLauncher: NSObject {
     /// and stays frontmost, so the guard skipped the activation and the
     /// window opened behind the other app.
     static func defaultOpenWindow(_ profile: Profile, _ sourceSpace: Space?, _ url: URL, _ typed: Bool) {
-        QuickDetourWindowController.open(profile: profile, sourceSpace: sourceSpace, url: url, typed: typed)
+        // Typed input may be a local file (TASK-421); search URLs never are.
+        QuickDetourWindowController.open(profile: profile, sourceSpace: sourceSpace, url: url, typed: typed,
+                                         allowingLocalFile: typed)
         NSApp.activate(ignoringOtherApps: true)
     }
 

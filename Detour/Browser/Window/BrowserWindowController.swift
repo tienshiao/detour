@@ -4039,16 +4039,20 @@ extension BrowserWindowController: CommandPaletteDelegate {
     private func paletteLoadURL(_ url: URL, typed: Bool) {
         let navigateInPlace = commandPaletteNavigatesInPlace
         dismissCommandPalette()
-        openTypedURL(url, typed: typed, navigateInPlace: navigateInPlace)
+        // A URL the user typed may be a local file (TASK-421); a search or
+        // site-search URL is built from a template, never typed.
+        openTypedURL(url, typed: typed, navigateInPlace: navigateInPlace, allowingLocalFile: typed)
     }
 
     /// What submitting `url` in the palette does once it is dismissed: load it
     /// in the selected tab (`navigateInPlace`, Cmd+L) or a new tab (Cmd+T),
     /// with Link Routes applied to a routable new-tab URL. Also the automation
     /// endpoint's `open_url` (TASK-228.1), so a scripted URL behaves as typed.
-    /// True when a Link Route sent it elsewhere.
+    /// True when a Link Route sent it elsewhere. `allowingLocalFile` is for
+    /// the palette only: a `file://` URL the user typed loads (TASK-421);
+    /// automation's never reaches here.
     @discardableResult
-    func openTypedURL(_ url: URL, typed: Bool, navigateInPlace: Bool) -> Bool {
+    func openTypedURL(_ url: URL, typed: Bool, navigateInPlace: Bool, allowingLocalFile: Bool = false) -> Bool {
         // Again once the target is hosted: a new tab's web view only joins the
         // window in `selectTab`, and an in-place load may first reclaim it.
         defer { restoreWebContentFocus() }
@@ -4067,7 +4071,7 @@ extension BrowserWindowController: CommandPaletteDelegate {
         if typedURLIsRoutable(url, isSearch: !typed, navigatesInPlace: navigateInPlace && selectedTab != nil),
            let appDelegate = NSApp.delegate as? AppDelegate,
            let decision = routedTypedDecision(for: url) {
-            appDelegate.openLink(url, routedTo: decision, typed: typed)
+            appDelegate.openLink(url, routedTo: decision, typed: typed, allowingLocalFile: allowingLocalFile)
             return true
         }
 
@@ -4076,7 +4080,7 @@ extension BrowserWindowController: CommandPaletteDelegate {
             if let internalPage {
                 tab.loadInternalPage(internalPage)
             } else {
-                tab.load(url, typed: typed)
+                tab.load(url, typed: typed, allowingLocalFile: allowingLocalFile)
             }
         } else {
             guard let space = activeSpace else { return false }
@@ -4087,7 +4091,7 @@ extension BrowserWindowController: CommandPaletteDelegate {
             }
             let tab = store.addTab(in: space)
             selectTab(id: tab.id)
-            tab.load(url, typed: typed)
+            tab.load(url, typed: typed, allowingLocalFile: allowingLocalFile)
         }
         return false
     }

@@ -607,6 +607,11 @@ class BrowserTab: NSObject {
     /// internal scheme, so nothing that merely hands the tab a URL — an
     /// extension, a link, another app — can open a privileged page.
     private(set) var armedInternalPage: InternalPage?
+    /// The local file this tab may navigate to (TASK-421), set only by a load
+    /// the user asked for (`load(_:typed:allowingLocalFile:)`, a recorded URL,
+    /// `wake()`). `LocalFileNavigationPolicy` refuses every other navigation
+    /// to a `file://` URL that no file page asked for.
+    private(set) var armedLocalFileURL: URL?
     /// The origin host of the extension context whose `webViewConfiguration`
     /// built this tab's current web view: the one extension whose pages that
     /// web view can show. Nil for any other configuration (a space's, a Quick
@@ -757,8 +762,9 @@ class BrowserTab: NSObject {
         if let archivedInteractionState,
            let state = Self.unarchiveInteractionState(archivedInteractionState) {
             webView?.interactionState = state
-        } else if let fallbackURL, InternalPage(url: fallbackURL) != nil {
-            // Rebuilding a tab that *was* showing an internal page — Reopen
+        } else if let fallbackURL, InternalPage(url: fallbackURL) != nil || LocalFile.isFileURL(fallbackURL) {
+            // Rebuilding a tab that *was* showing an internal page (or a local
+            // file, TASK-421) — Reopen
             // Closed Tab, Undo Delete Space, a dormant pinned entry or
             // favourite going live — arms it, exactly as `wake()` does. Plain
             // `load(_:)` would refuse the scheme and leave the tab blank with
@@ -904,6 +910,8 @@ class BrowserTab: NSObject {
             .sink { [weak self] url in
                 guard let self else { return }
                 if url != nil { self.awaitingFirstURL = false }
+                // A file arming not spent by the page that committed is dropped.
+                if let url, !LocalFile.isFileURL(url) { self.armedLocalFileURL = nil }
                 if let url, !InternalPage.isInternal(url) {
                     self.armedInternalPage = nil
                 } else if let page = url.flatMap(InternalPage.init(url:)) {
@@ -1365,6 +1373,9 @@ class BrowserTab: NSObject {
             // `url` is only ever internal because an armed load committed it:
             // `load(_:)` refuses the scheme and the policy cancels the rest.
             armedInternalPage = InternalPage(url: url)
+            // Likewise a file: only a load the user asked for, or a file
+            // page's own navigation, ever committed one (TASK-421).
+            armedLocalFileURL = LocalFile.isFileURL(url) ? url : nil
             webView?.load(URLRequest(url: url))
         }
 
@@ -1461,6 +1472,8 @@ class BrowserTab: NSObject {
     /// kick fails offline is kept rather than replaced by an error page (TASK-45).
     func loadIfStalled() {
         guard let webView, webView.url == nil, !webView.isLoading, let url else { return }
+        // The tab's own URL, which only a load the policy let through set.
+        if LocalFile.isFileURL(url) { armedLocalFileURL = url }
         webView.load(URLRequest(url: url))
     }
 
@@ -1487,6 +1500,18 @@ class BrowserTab: NSObject {
                 "Refused a frame of \(requester?.originProtocol ?? "nil", privacy: .public)://\(requester?.originHost ?? "", privacy: .private) sending the tab to its extension's page")
             return false
         }
+        if LocalFile.isFileURL(action.request.url) {
+            let decision = LocalFileNavigationPolicy.decision(
+                for: action.request.url, targetsMainFrame: action.targetFrame?.isMainFrame == true,
+                navigationType: action.navigationType, armedURL: armedLocalFileURL,
+                requesterIsLocalFile: LocalFileNavigationPolicy.requesterIsLocalFile(action),
+                sessionEntryURLs: InternalPageNavigationPolicy.sessionEntryURLs(of: webView))
+            if decision == .allowedByArming { armedLocalFileURL = nil }
+            if !decision.allows {
+                navigationPolicyLog.notice("Refused a file:// navigation no file page or user request asked for")
+            }
+            return decision.allows
+        }
         // Not an internal URL: nothing to decide, and no back-forward list to walk.
         guard InternalPage.isInternal(action.request.url) else { return true }
         let decision = InternalPageNavigationPolicy.decision(
@@ -1506,8 +1531,13 @@ class BrowserTab: NSObject {
         applyInternalPageIcon(page)
     }
 
-    func load(_ url: URL, typed: Bool = false) {
-        load(url, typed: typed, arming: nil)
+    /// `allowingLocalFile` is for a load the user asked for — typed input, a
+    /// document another app opened — and arms a `file://` URL (TASK-421).
+    /// Without it, as for every caller that only hands the tab a URL (an
+    /// extension, a page's `window.open`, a Cmd+click on a web page), a file
+    /// URL is refused, like the internal scheme.
+    func load(_ url: URL, typed: Bool = false, allowingLocalFile: Bool = false) {
+        load(url, typed: typed, arming: nil, allowingLocalFile: allowingLocalFile)
     }
 
     /// Returns the tab to a URL Detour itself recorded from a committed
@@ -1518,11 +1548,17 @@ class BrowserTab: NSObject {
     /// for an internal URL this arms the tab. (`lastAttemptedURL` can name a
     /// failed URL a page chose, TASK-170, but never an internal one.)
     func loadRecordedURL(_ url: URL) {
-        load(url, arming: InternalPage(url: url))
+        load(url, arming: InternalPage(url: url), allowingLocalFile: true)
     }
 
-    private func load(_ url: URL, typed: Bool = false, arming page: InternalPage?) {
+    private func load(_ url: URL, typed: Bool = false, arming page: InternalPage?, allowingLocalFile: Bool = false) {
         guard page != nil || !InternalPage.isInternal(url) else { return }
+        let isLocalFile = LocalFile.isFileURL(url)
+        guard allowingLocalFile || !isLocalFile else {
+            navigationPolicyLog.notice("Refused a file:// load the user did not ask for")
+            return
+        }
+        armedLocalFileURL = isLocalFile ? url : nil
         nextVisitIsTyped = typed
         // A later load is not the routed link's (TASK-205): `openLink` records
         // it after its own load, and a load the user starts in a tab whose
@@ -1626,7 +1662,7 @@ class BrowserTab: NSObject {
     /// WebKit reported a provisional load starting — through whichever
     /// navigation delegate the web view has, like the callbacks below.
     func didStartProvisionalNavigation() {
-        provisionalURL = webView?.url.flatMap { Self.isNameableFailingURL($0) ? $0 : nil }
+        provisionalURL = webView?.url.flatMap { Self.isNameableFailingURL($0, after: lastAttemptedURL) ? $0 : nil }
         applyLoadRecovery(.answered)
     }
 
@@ -1794,7 +1830,7 @@ class BrowserTab: NSObject {
         let failingURL = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? provisionalURL
         provisionalURL = nil
         var failedURL = lastAttemptedURL
-        if let failingURL, Self.isNameableFailingURL(failingURL) { failedURL = failingURL }
+        if let failingURL, Self.isNameableFailingURL(failingURL, after: lastAttemptedURL) { failedURL = failingURL }
         guard let failedURL else { return }
         // A refused extension page is named but not retried (the user's
         // decision, TASK-372): it never becomes `url` (TASK-381), and Reload
@@ -1806,8 +1842,12 @@ class BrowserTab: NSObject {
     }
 
     /// Whether a URL a failure reports may be named by the error page.
-    private static func isNameableFailingURL(_ url: URL) -> Bool {
+    /// Never a file the tab did not load itself either (TASK-421): Reload
+    /// would arm it. A file page's own navigation to another file may be named,
+    /// since that page could load it anyway (`LocalFileNavigationPolicy`).
+    private static func isNameableFailingURL(_ url: URL, after lastAttemptedURL: URL?) -> Bool {
         url != blankURL && url.scheme != ErrorPage.scheme && !InternalPage.isInternal(url)
+            && (!LocalFile.isFileURL(url) || LocalFile.isFileURL(lastAttemptedURL))
     }
 
     private func showErrorPage(for failedURL: URL, error: Error) {

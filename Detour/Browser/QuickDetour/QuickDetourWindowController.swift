@@ -39,13 +39,14 @@ final class QuickDetourWindowController: NSWindowController {
     /// Opens a Quick Detour on `profile` loading `url`, in front and key.
     /// `sourceSpace` is the space of the window it was opened from, whose
     /// history its palette suggests from when it is the same profile's.
+    /// `allowingLocalFile` only for a `file://` URL the user asked for (TASK-421).
     @discardableResult
     static func open(profile: Profile, sourceSpace: Space? = nil, url: URL,
-                     typed: Bool = false) -> QuickDetourWindowController {
+                     typed: Bool = false, allowingLocalFile: Bool = false) -> QuickDetourWindowController {
         let controller = QuickDetourWindowController(profile: profile, sourceSpace: sourceSpace)
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
-        controller.load(url, typed: typed)
+        controller.load(url, typed: typed, allowingLocalFile: allowingLocalFile)
         return controller
     }
 
@@ -73,8 +74,10 @@ final class QuickDetourWindowController: NSWindowController {
     /// `sourceSpace` is what Open in names first: the space the link was
     /// clicked in, or the most recent normal window's; a Private one is no
     /// target and is dropped.
+    /// `allowingLocalFile` only for a document another app opened (TASK-421).
     @discardableResult
-    static func openQuarantine(url: URL, privateProfile: Profile, sourceSpace: Space? = nil) -> QuickDetourWindowController {
+    static func openQuarantine(url: URL, privateProfile: Profile, sourceSpace: Space? = nil,
+                               allowingLocalFile: Bool = false) -> QuickDetourWindowController {
         let session = QuarantineSession(originalURL: url)
         let source = sourceSpace.flatMap { $0.isIncognito ? nil : $0 }
         let controller = QuickDetourWindowController(profile: privateProfile, sourceSpace: source, quarantine: session)
@@ -82,7 +85,7 @@ final class QuickDetourWindowController: NSWindowController {
         controller.window?.makeKeyAndOrderFront(nil)
         // The same rule as its later navigations: the built-in names plus the
         // downloaded filter while it is loaded (TASK-329).
-        controller.load(TrackingParameters.cleanLink(for: url), typed: false)
+        controller.load(TrackingParameters.cleanLink(for: url), typed: false, allowingLocalFile: allowingLocalFile)
         return controller
     }
 
@@ -428,8 +431,9 @@ final class QuickDetourWindowController: NSWindowController {
     // MARK: - Loading
 
     /// Loads `url` in the window's page. Typed input arms an internal page the
-    /// user asked for, as a browser window's palette does.
-    func load(_ url: URL, typed: Bool) {
+    /// user asked for, as a browser window's palette does; `allowingLocalFile`
+    /// a `file://` URL they asked for (TASK-421, `BrowserTab.load`).
+    func load(_ url: URL, typed: Bool, allowingLocalFile: Bool = false) {
         guard let tab else { return }
         // An address the window loads is the user's (the link it opened
         // with, the palette): a fresh tracking-parameter budget, before the
@@ -438,7 +442,7 @@ final class QuickDetourWindowController: NSWindowController {
         if let page = InternalPage(url: url), typed {
             tab.loadInternalPage(page)
         } else {
-            tab.load(url, typed: typed)
+            tab.load(url, typed: typed, allowingLocalFile: allowingLocalFile)
         }
         announceExtensionActiveTabIfChanged()
         restoreWebContentFocus()
@@ -1201,7 +1205,8 @@ extension QuickDetourWindowController: CommandPaletteDelegate {
 
     private func submit(_ url: URL, typed: Bool) {
         dismissPalette()
-        load(url, typed: typed)
+        // Only typed input can be a local file; search URLs come from templates.
+        load(url, typed: typed, allowingLocalFile: typed)
     }
 
     /// Escape, or a click outside the palette: back to the page.
