@@ -114,6 +114,12 @@ nonisolated final class URLHostTests: XCTestCase {
         XCTAssertEqual(displayHost("http://[::1]:8898/"), "[::1]")
     }
 
+    /// A local file has no host: the bar names the file (TASK-421).
+    @MainActor func testTheAddressBarShowsALocalFilesName() {
+        XCTAssertEqual(displayHost("file:///private/tmp/ui-review/index.html"), "index.html")
+        XCTAssertEqual(displayHost("file:///tmp/a%20b.html#s1"), "a b.html")
+    }
+
     @MainActor func testTheAddressBarHostIsUnchangedForOtherHosts() {
         XCTAssertEqual(displayHost("https://www.example.com/a"), "example.com")
         XCTAssertEqual(displayHost("http://localhost:3000/"), "localhost")

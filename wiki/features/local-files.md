@@ -145,6 +145,14 @@ it is placed like a link while Detour runs; should one ever arrive earlier, it
 waits in `linksAwaitingLaunch` for the session restore. A Get URL Apple Event naming a
 `file://` URL is still ignored; Open Documents is the one way in.
 
+## How a file tab reads
+
+The sidebar's address bar and a Quick Detour's title bar name the file
+(`lastPathComponent`), since there is no host; the hover card shows the path.
+The address bar shows no "not secure" warning for a file: there is no
+connection. File visits are not recorded in history (`recordHistoryVisit`
+keeps http/https only), so the palette does not suggest them.
+
 ## Failures
 
 A missing file shows the [error page](./error-pages.md), and Reload retries

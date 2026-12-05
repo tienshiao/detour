@@ -420,10 +420,11 @@ final class QuickDetourWindowController: NSWindowController {
             .store(in: &tabSubscriptions)
     }
 
-    /// The host the title bar shows: without `www.`, or the whole URL for a
-    /// page that has none.
+    /// The host the title bar shows: without `www.`, a local file's name
+    /// (TASK-421), or the whole URL for any other page that has none.
     static func displayHost(of url: URL?) -> String? {
         guard let url else { return nil }
+        if LocalFile.isFileURL(url) { return url.lastPathComponent }
         guard let host = url.host, !host.isEmpty else { return url.absoluteString }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }

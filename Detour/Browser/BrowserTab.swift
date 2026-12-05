@@ -1904,6 +1904,9 @@ class BrowserTab: NSObject {
         // `detour://history/` has a host, but "history" is not what the faux
         // address bar should read: an internal page goes by its name (TASK-86).
         if let page = url.flatMap(InternalPage.init(url:)) { return page.title }
+        // A local file has no host: it goes by its file name (TASK-421); the
+        // hover card shows the whole path.
+        if let url, LocalFile.isFileURL(url) { return url.lastPathComponent }
         // An IPv6 literal reads as it is typed, `[::1]`, not `::1` (TASK-198).
         guard let host = url?.authorityHost else { return "" }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host

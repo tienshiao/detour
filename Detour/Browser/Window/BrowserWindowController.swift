@@ -2350,9 +2350,10 @@ class BrowserWindowController: NSWindowController {
             .sink { [weak self] url in
                 self?.tabSidebar.fauxAddressBar.displayText = tab.displayHost
                 // An internal page is served by Detour itself, so it gets the
-                // lock as much as an https page does (TASK-86).
+                // lock as much as an https page does (TASK-86). A local file
+                // has no connection to warn about (TASK-421).
                 self?.tabSidebar.fauxAddressBar.isSecure =
-                    url?.scheme == "https" || url == nil || InternalPage.isInternal(url)
+                    url?.scheme == "https" || url == nil || InternalPage.isInternal(url) || LocalFile.isFileURL(url)
                 self?.tabSidebar.reloadButton.isEnabled = url != nil
             }
             .store(in: &displayTabSubscriptions)

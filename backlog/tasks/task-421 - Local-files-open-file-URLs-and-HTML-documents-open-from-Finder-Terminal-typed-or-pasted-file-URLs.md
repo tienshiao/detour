@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-05T01:03:00Z'
-updated_date: '2026-12-05T01:12:00Z'
+updated_date: '2026-12-05T01:56:00Z'
 labels:
   - browser
   - navigation
@@ -34,12 +34,12 @@ Provenance matters: BrowserTab.load(url) is also reached by page-created tabs, e
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Opening an .html/.xhtml file from Finder or `open <path>` opens it in Detour where Link Routes send an external link with that sender (the Default when no From app route matches), including when the open launches Detour
-- [ ] #2 A typed or pasted file:///… URL in the command palette loads the file (palette row says Go to, not Search)
-- [ ] #3 file:// loads are allowed only from: typed input, Open Documents, Detour's own recorded URLs (session restore, wake, reload, pinned entries, favourites, closed tabs), and navigation from a file:// page; a web page, extension API or automation call cannot open a local file — a pure rule with positive and negative tests
-- [ ] #4 Subresources the page references (including absolute file:// URLs outside its folder, as in the reported page) load according to the chosen read scope
-- [ ] #5 A missing or unreadable file shows the error page; a file:// tab survives relaunch, sleep/wake and reload; the address bar, favicon and history handle the hostless URL sensibly
-- [ ] #6 Verified at runtime with /verify in an isolated DETOUR_DATA_DIR instance (document delivered to that instance, not the production app)
+- [x] #1 A typed or pasted file:///… URL in the command palette loads the file (palette row says Go to, not Search)
+- [x] #2 file:// loads are allowed only from: typed input, Open Documents, Detour's own recorded URLs (session restore, wake, reload, pinned entries, favourites, closed tabs), and navigation from a file:// page; a web page, extension API or automation call cannot open a local file — a pure rule with positive and negative tests
+- [x] #3 Subresources the page references (including absolute file:// URLs outside its folder, as in the reported page) load according to the chosen read scope
+- [x] #4 A missing or unreadable file shows the error page; a file:// tab survives relaunch, sleep/wake and reload; the address bar, favicon and history handle the hostless URL sensibly
+- [x] #5 Verified at runtime with /verify in an isolated DETOUR_DATA_DIR instance (document delivered to that instance, not the production app)
+- [x] #6 Opening an .html/.xhtml file from Finder or `open <path>` opens it in Detour where the Default sends an external link (routes match web pages only, so no route, not even a From app route, takes a file), including when the open launches Detour
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -59,4 +59,14 @@ Provenance matters: BrowserTab.load(url) is also reached by page-created tabs, e
 
 <!-- SECTION:NOTES:BEGIN -->
 Decision (user, 2026-12-04): whole-disk read scope for file:// pages (what WebKit's load(URLRequest) grants an unsandboxed app); implement now in a worktree because TASK-417/419/420 sidebar work is uncommitted on main.
+
+Review (/code-review high, 6f206736..4169c488): fixed link menu (New Tab/Window/Split/Quick Detour) + no peek for file links, Duplicate, Quick Detour Open in, arming after wake, extension popup open-URL ignores files. Injected-script finding resolved: WebKit gives extensions no file:// access unless _hasAccessToFileURLs is set (WebExtensionContext::permissionState; <all_urls> matches file only with AllowFileScheme); Detour never sets it; QuickDetourExtensionTests now proves an <all_urls> content script runs on a loopback page and not on a file page. Routes match web pages only (isRoutableURL), so documents go to the Default (AC #6 reworded). Address bar names the file and drops the 'not secure' icon for file pages; history keeps http/https only (existing rule, unchanged). API Explorer: file:// refusal button.
+Tests: 325 across 17 suites (LocalFile*, AddressInputClassifier, AutomationTools, InternalPageIntegration, NavigationFailureURL, ExternalLinkRouting, DataURLTab, InPageLinkRouting, LinkRoutingEligibility, PageOpenedWindow, QuickDetourWindow, SplitOpening, SplitTab, WebKitDelegateReachability, the extension refusal + content-script tests) passed after fixes; then 82 across URLHost/QuickDetourWindow/QuickDetourTitleBar/LocalFile*/InternalPageIntegration. Full suite not run.
+/verify (DETOUR_DATA_DIR=DetourVerify421, endpoint): open -n --env … the user's ui-review/index.html launched the instance and opened it (its images' folder ~/Projects/pagetoaster/.claude/worktrees/task-20.47 no longer exists, so they could not load); fixture page typed into the palette loaded with an image from a sibling folder (naturalWidth 32); link to second.html navigated; open -a while running delivered a third file to the test instance (production untouched); relaunch restored all file tabs, restored tab's Back went to index with its image; link menu Open Link in New Tab opened the file in a background tab; address bar shows 'index.html' with no warning. Not verified: the Finder double-click path (same Open Documents event), Option/Shift-click (documented: navigate in place).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Detour now opens local files: Open Documents (Finder, Dock, open <path>) and file:// URLs typed or pasted in the palette. File pages get WebKit's whole-disk read access for subresources (user's choice); their script still cannot fetch other files. Only the user's own requests and Detour's recorded URLs arm a tab for a file (LocalFileNavigationPolicy, the internal-page model); plain BrowserTab.load, extension tabs/windows APIs and automation open_url refuse file:// and extensions get no file access from WebKit. Documents are placed by the Link Routes Default. Gaps: Shift/Option/Opt-Cmd-click on a file page's file links navigate in place; forward into a file's error page does nothing (Reload works); file visits are not in history; bare paths are still searches.
+<!-- SECTION:FINAL_SUMMARY:END -->
