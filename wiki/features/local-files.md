@@ -75,7 +75,7 @@ so trust is carried out of band: a tab is **armed** for one file
 
 | Entry point | Arms? | Callers |
 |---|---|---|
-| `BrowserTab.load(_:typed:allowingLocalFile: true)` | yes | the palette (window and Quick Detour, typed input only, not search or site-search URLs), the Quick Detour launcher, Open Documents through `openLink` (tab, Quick Detour, Quarantine, most recent space, new window), a modifier click from a file page to another file (the background tab, the Peek tab, the split pane), Opt-Cmd-click's Quick Detour copy of a file tab |
+| `BrowserTab.load(_:typed:allowingLocalFile: true)` | yes | the palette (window and Quick Detour, typed input only, not search or site-search URLs), the Quick Detour launcher, Open Documents through `openLink` (tab, Quick Detour, Quarantine, most recent space, new window), a modifier click from a file page to another file (the background tab, the Peek tab, the split pane, the Quick Detour), Opt-Cmd-click's Quick Detour copy of a file tab |
 | `BrowserTab.loadRecordedURL(_:)` | yes, if the URL is a file | URLs Detour recorded: reload retry, rebuilding a closed tab, a favourite's or pinned entry's home |
 | `wake()` / `loadIfStalled()` with the tab's own URL | yes | a slept or relaunched tab showing a file |
 | `BrowserTab.load(_:)` | **never**; returns without loading | extensions' `tabs.create`, a page's `window.open`, Cmd+click on a web page |

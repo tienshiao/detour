@@ -162,10 +162,10 @@ func linkRoutingEligibility(_ request: InPageLinkRequest) -> LinkRoutingEligibil
 /// What a link activation's modifiers make it, in the order the browser
 /// window's navigation policy asks them (wiki/tabs/tab-lifecycle.md).
 enum InPageLinkClickBranch: Equatable {
-    /// Opt-Cmd, to a web page, with the setting on: a Quick Detour on the
-    /// page's profile (TASK-193.5).
+    /// Opt-Cmd, to a web page or a local file (TASK-423), with the setting
+    /// on: a Quick Detour on the page's profile (TASK-193.5).
     case quickDetour
-    /// Cmd (Opt-Cmd with the setting off or to a non-web URL, Cmd+Shift): a
+    /// Cmd (Opt-Cmd with the setting off or to another scheme, Cmd+Shift): a
     /// background tab, or where a route sends it.
     case backgroundTab
     /// Shift: a Peek.
@@ -179,8 +179,9 @@ enum InPageLinkClickBranch: Equatable {
 /// The modifier precedence of a link activation (TASK-193.5): Opt-Cmd
 /// (Quick Detour), then Cmd (background tab), Shift (Peek), Option (split).
 /// Opt-Cmd is the one combination that no longer means Cmd; Cmd still wins
-/// over Shift, and over Option when Quick Detour is off or the target is not
-/// a web page (an `http`/`https` URL).
+/// over Shift, and over Option when Quick Detour is off or the target is
+/// none a Quick Detour opens (`QuickDetour.opensLinkInQuickDetour`: `http`,
+/// `https` or `file`).
 func inPageLinkClickBranch(_ modifiers: LinkClickModifiers, target: URL,
                            quickDetourClickEnabled: Bool) -> InPageLinkClickBranch {
     if quickDetourClickEnabled, modifiers.isSuperset(of: [.command, .option]),

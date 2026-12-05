@@ -210,7 +210,7 @@ nonisolated final class OpenInQuickDetourMenuTests: XCTestCase {
         XCTAssertEqual(wc.selectedTabID, page.id, "in the background")
     }
 
-    @MainActor func testOnlyWebLinksOpenAQuickDetour() {
+    @MainActor func testOnlyWebLinksAndLocalFilesOpenAQuickDetour() {
         XCTAssertTrue(QuickDetour.opensLinkInQuickDetour(URL(string: "https://example.com/")!))
         XCTAssertTrue(QuickDetour.opensLinkInQuickDetour(URL(string: "HTTP://example.com/")!))
         XCTAssertTrue(QuickDetour.opensLinkInQuickDetour(URL(string: "file:///tmp/a.html")!), "a local file (TASK-423)")
