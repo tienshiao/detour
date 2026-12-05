@@ -101,6 +101,24 @@ page's link or script. A web page never gets that far: WebKit refuses a
 non-file document's navigation to a file itself, and the policy refuses it
 again.
 
+The script in a file page is the page's own and nobody else's: an extension
+gets no content script, `scripting` access or host permission on a `file://`
+URL, `<all_urls>` granted or not. WebKit matches `file` for an extension only
+when the app sets the `_hasAccessToFileURLs` SPI on its context (off by
+default; `WebExtensionContext::permissionState` returns Unknown for a file URL
+without it, and `<all_urls>` matches `file` only with `AllowFileScheme`), and
+Detour never sets it, which is Chrome's "Allow access to file URLs" off.
+Checked on shipped WebKit by `QuickDetourExtensionTests`: an `<all_urls>`
+content script that runs on a loopback page does not run on a file page in
+the same window. Turning that SPI on, for a per-extension switch, would let
+an extension steer a file page anywhere on disk through this policy, so it
+needs a rule of its own first.
+
+The automation endpoint's `open_url` refuses `file://`, but a client can type
+one into the palette (`type_text`) or script a file page it already shows
+(`evaluate_js`), as the user could; the refusal only keeps the scripting
+shortcut from bypassing the palette.
+
 ## Where they go
 
 Both window delegates decide file URLs first, before Cmd+click, Peek, Link
@@ -110,14 +128,21 @@ happens where WebKit puts it; in a browser window a Cmd+click from a file
 page to another file opens a background tab through the trusted load. A
 Quick Detour navigates in place instead.
 
-A document from another app is placed like a link from that app by
-`resolveExternalLinkRoute`: a file URL has no host, so only a From app route
-or the Default decides. AppKit holds a document that launches
+The link menu (`webView(_:createWebViewWith:…)`) opens a file link only when
+the requesting frame is a file page, and then through the trusted load: Open
+Link in New Tab, New Window, Split View and Quick Detour (a background tab for
+a file). A file link never peeks: the peek's fresh web view has no file page
+to vouch for it. Duplicate, a Quick Detour's Open in, and the sidebar's Quick
+Detour copy pass the tab's own recorded file URL the same way.
+
+A document from another app goes through `resolveExternalLinkRoute` like a
+link from that app, but routes match web pages only (`isRoutableURL`), so no
+route takes it, not even a From app route naming its sender: the Default
+places it (`ExternalLinkRoutingTests`). AppKit holds a document that launches
 Detour until after `applicationDidFinishLaunching` (measured for launch URLs
 under TASK-304, see [External links](./link-routing-external-links.md)), so
 it is placed like a link while Detour runs; should one ever arrive earlier, it
-waits in `linksAwaitingLaunch` for the session restore and gets a launching
-link's fail-closed Quarantine rule. A Get URL Apple Event naming a
+waits in `linksAwaitingLaunch` for the session restore. A Get URL Apple Event naming a
 `file://` URL is still ignored; Open Documents is the one way in.
 
 ## Failures
@@ -129,8 +154,10 @@ tab did not load itself (`isNameableFailingURL`), since Reload arms
 
 # Gaps
 
-- Shift-click (Peek) and Option-click (split) from a file page to another
-  file navigate in place: those paths open tabs through untrusted loads.
+- Shift-click (Peek), Option-click (split) and Opt-Cmd-click from a file
+  page to another file navigate in place (the delegates' file branch returns
+  before the modifier branches); the link menu's actions work.
+- An extension popup asking to open a `file://` URL is ignored.
 - Forward into an error page re-attempts the original URL through plain
   `load(_:)`, which refuses a file; Reload works.
 - A bare path typed without `file://` is still a search.

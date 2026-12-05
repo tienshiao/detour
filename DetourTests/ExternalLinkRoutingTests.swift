@@ -69,7 +69,7 @@ nonisolated final class ExternalLinkRoutingTests: XCTestCase {
         // A link that took today's path may have opened in a window that was
         // there before the test (the test host's own).
         for space in store.spaces where !createdSpaceIDs.contains(space.id) {
-            for tab in space.tabs where tab.url?.host?.hasSuffix(".test") == true {
+            for tab in space.tabs where tab.url?.host?.hasSuffix(".test") == true || LocalFile.isFileURL(tab.url) {
                 store.closeTab(id: tab.id, in: space, undoable: false, registersUndo: false)
             }
         }
@@ -383,6 +383,67 @@ nonisolated final class ExternalLinkRoutingTests: XCTestCase {
         try expectation.verify(unrouted, in: self)
     }
 
+    // MARK: - Local files (TASK-421)
+
+    /// A file in the temporary directory, removed with the test's spaces.
+    @MainActor private func localFile(_ name: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ExtLinkFile-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent(name)
+        try Data("<html><head><title>\(name)</title></head><body>local</body></html>".utf8).write(to: file)
+        return file
+    }
+
+    /// An Open Documents event naming a local file opens it, placed by the
+    /// Default like a link with no route of its own (a file has no host), and
+    /// the tab loads it: the placement's load is the trusted one.
+    @MainActor func testADocumentFromAnotherAppOpensTheFileWhereTheDefaultSendsIt() async throws {
+        routes.setDefaultTarget(.space(personal.id))
+        makeWindow(showing: work)
+        let personalWindow = makeWindow(showing: personal)
+        let file = try localFile("opened.html")
+
+        appDelegate.application(NSApp, open: [file])
+        let opened = try XCTUnwrap(tab(file, in: personal), "\(personal.tabs.map(\.url))")
+        XCTAssertEqual(personalWindow.selectedTabID, opened.id)
+        XCTAssertNil(tab(file, in: work))
+        try await waitUntil("the file to load") { opened.webView?.url == file && opened.webView?.isLoading == false }
+    }
+
+    /// Routes match web pages only (`isRoutableURL`): even a From app route
+    /// naming the sender does not take a document from it; the Default does.
+    @MainActor func testADocumentSkipsRoutesEvenFromTheirApp() throws {
+        route(nil, app: "com.apple.finder", to: .space(work.id))
+        routes.setDefaultTarget(.space(personal.id))
+        makeWindow(showing: work)
+        makeWindow(showing: personal)
+        let file = try localFile("from-finder.html")
+
+        appDelegate.openExternalURLs([file], sourceApp: "com.apple.finder", allowingLocalFiles: true)
+        XCTAssertNil(tab(file, in: work))
+        XCTAssertNotNil(tab(file, in: personal))
+    }
+
+    /// Only a document may be a file: a Get URL event naming one, or links
+    /// handed over without `allowingLocalFiles`, open nothing.
+    @MainActor func testAGetURLEventNamingAFileIsIgnored() throws {
+        makeWindow(showing: work)
+        let file = try localFile("get-url.html")
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kInternetEventClass), eventID: AEEventID(kAEGetURL),
+                                           targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+                                           transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(NSAppleEventDescriptor(string: file.absoluteString), forKeyword: keyDirectObject)
+        let tabsBefore = store.spaces.reduce(0) { $0 + $1.tabs.count }
+
+        appDelegate.handleGetURLEvent(event, withReplyEvent: NSAppleEventDescriptor.null())
+        appDelegate.openExternalURLs([file], sourceApp: nil)
+
+        XCTAssertNil(tabAnywhere(file))
+        XCTAssertEqual(store.spaces.reduce(0) { $0 + $1.tabs.count }, tabsBefore, "no tab opened, not even a blank one")
+        XCTAssertEqual(newQuickDetours().count, 0)
+    }
+
     // MARK: - Unmatched links and Most Recent Space
 
     @MainActor func testAnUnmatchedLinkGoesToTheDefaultSpace() throws {
@@ -587,9 +648,12 @@ nonisolated final class ExternalLinkRoutingTests: XCTestCase {
         XCTAssertEqual(newBrowserWindows().count, 1)
     }
 
+    /// A local file is a document Detour opens (TASK-421,
+    /// `testADocumentFromAnotherAppOpensTheFileWhereTheDefaultSendsIt`); other
+    /// non-web URLs are not.
     @MainActor func testNonWebURLsAreIgnored() {
         let before = Set(store.spaces.flatMap(\.tabs).map(\.id))
-        appDelegate.application(NSApp, open: [url("file:///tmp/x.html"), url("detour://history")])
+        appDelegate.application(NSApp, open: [url("detour://history"), url("data:text/html,x")])
         XCTAssertEqual(Set(store.spaces.flatMap(\.tabs).map(\.id)), before)
     }
 }

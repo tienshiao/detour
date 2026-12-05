@@ -802,8 +802,9 @@ final class QuickDetourWindowController: NSWindowController {
         let receiving = Self.placeTab(decision, makeTab: { [store] space in
             // An internal page the user had opened here (typed) is opened
             // the same way there; `addTab(in:url:)` refuses the scheme.
+            // Likewise a local file it shows (TASK-421): the page's own URL.
             InternalPage(url: url).map { store.addTab(in: space, internalPage: $0) }
-                ?? store.addTab(in: space, url: url)
+                ?? store.addTab(in: space, url: url, allowingLocalFile: LocalFile.isFileURL(url))
         })
         guard receiving != nil else { return }
         beforeClosing()

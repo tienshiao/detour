@@ -52,11 +52,14 @@ extension BrowserWindowController {
     /// page's profile (Private in a Private window, a Peek's on the window's
     /// space's); any other link is no Quick Detour click, which then is a
     /// Cmd-click: a tab in the background.
-    func openLinkInQuickDetourFromMenu(_ url: URL, firing webView: WKWebView, in space: Space) {
+    /// `allowingLocalFile` for a file page's link to a file (TASK-421), which
+    /// is no web link: the background tab loads it.
+    func openLinkInQuickDetourFromMenu(_ url: URL, firing webView: WKWebView, in space: Space,
+                                       allowingLocalFile: Bool = false) {
         if QuickDetour.opensLinkInQuickDetour(url) {
             openQuickDetour(url, firing: webView)
         } else {
-            _ = store.addTab(in: space, url: url, parentID: selectedTabID)
+            _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: allowingLocalFile)
         }
     }
 

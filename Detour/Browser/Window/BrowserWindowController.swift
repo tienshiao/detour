@@ -569,7 +569,10 @@ class BrowserWindowController: NSWindowController {
     }
 
     @objc private func handleExtensionPopupOpenURL(_ notification: Notification) {
-        guard let url = notification.userInfo?["url"] as? URL, !InternalPage.isInternal(url) else { return }
+        // Nor a local file (TASK-421): `addTab(in:url:)` refuses both, which
+        // would leave an empty tab selected.
+        guard let url = notification.userInfo?["url"] as? URL, !InternalPage.isInternal(url),
+              !LocalFile.isFileURL(url) else { return }
         guard let space = activeSpace else { return }
         let tab = store.addTab(in: space, url: url)
         selectTab(id: tab.id)

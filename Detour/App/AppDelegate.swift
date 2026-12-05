@@ -546,7 +546,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// closed to Quarantine without a known sender wherever a From app route
     /// to Quarantine cannot be ruled out (TASK-304). `allowingLocalFiles`
     /// for documents (Open Documents), which may be `file://` URLs (TASK-421);
-    /// those carry no host, so only a From app route or the Default places them.
+    /// routes match web pages only (`isRoutableURL`), so the Default places them.
     /// The decisions are the pure `resolveExternalLinkRoute` and `linkPlacement`.
     func openExternalURLs(_ urls: [URL], sourceApp: String?, launchedDetour: Bool = false,
                           allowingLocalFiles: Bool = false) {

@@ -538,11 +538,12 @@ extension BrowserWindowController: WKNavigationDelegate {
 
     /// Opens `url` in a split from `clickedTab`, the tab whose page the link is
     /// in: Option-click, and the link menu's Open Link in Split View (TASK-185).
-    func openLinkInSplit(_ url: URL, from clickedTab: BrowserTab, in space: Space) {
+    /// `allowingLocalFile` for a file page's link to a file (TASK-421).
+    func openLinkInSplit(_ url: URL, from clickedTab: BrowserTab, in space: Space, allowingLocalFile: Bool = false) {
         if let group = store.splitGroup(containing: clickedTab.id, in: space),
            let otherPane = group.members.first(where: { $0.id != clickedTab.id }) {
             // Already split: send the link to the other pane.
-            otherPane.load(url)
+            otherPane.load(url, allowingLocalFile: allowingLocalFile)
             return
         }
         // Selected right below, so not a background tab.
@@ -550,11 +551,12 @@ extension BrowserWindowController: WKNavigationDelegate {
             switch store.splitOpening(from: clickedTab.id, in: space) {
             case .besideTab:
                 // The clicked tab becomes the left pane.
-                store.addTabInSplit(with: clickedTab.id, url: url, in: space)
+                store.addTabInSplit(with: clickedTab.id, url: url, in: space, allowingLocalFile: allowingLocalFile)
             case .inNormalSection:
                 // A favourite or a lone pinned tab stays put: a copy of it is the
                 // left pane of a new split in the normal section.
-                store.addSplitInNormalSection(copying: clickedTab.id, rightPane: .url(url), in: space)
+                store.addSplitInNormalSection(copying: clickedTab.id, rightPane: .url(url), in: space,
+                                              allowingLocalFile: allowingLocalFile)
             case nil:
                 nil
             }
@@ -565,7 +567,7 @@ extension BrowserWindowController: WKNavigationDelegate {
         } else {
             // A peek, a pinned split pane whose partner is dormant, an
             // extension's page — fall back to Cmd+click behavior (background tab).
-            _ = store.addTab(in: space, url: url, parentID: selectedTabID)
+            _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: allowingLocalFile)
         }
     }
 

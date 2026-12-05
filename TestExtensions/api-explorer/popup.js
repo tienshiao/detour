@@ -685,6 +685,28 @@ async function createWindow(incognito) {
 document.getElementById('btn-windows-create').addEventListener('click', () => createWindow(false));
 document.getElementById('btn-windows-create-private').addEventListener('click', () => createWindow(true));
 
+// Detour refuses file:// URLs in windows.create, tabs.create and tabs.update
+// (TASK-421): only the user opens a local file. Each call should reject.
+document.getElementById('btn-windows-file-refused').addEventListener('click', async () => {
+  const url = 'file:///etc/hosts';
+  const outcome = async (call) => {
+    try {
+      await call();
+      return 'opened (expected a refusal)';
+    } catch (e) {
+      return `refused: ${e.message}`;
+    }
+  };
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  showResult('res-windows', {
+    'windows.create': await outcome(() => chrome.windows.create({ url })),
+    'tabs.create': await outcome(() => chrome.tabs.create({ url, active: false })),
+    'tabs.update': current
+      ? await outcome(() => chrome.tabs.update(current.id, { url }))
+      : 'no active tab to update',
+  });
+});
+
 // --- Font Settings ---
 
 document.getElementById('btn-fonts-list').addEventListener('click', async () => {

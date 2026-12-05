@@ -3757,12 +3757,14 @@ class TabStore {
 
     /// Option-click path: opens `url` as a new right pane split with `tabID`.
     /// Returns nil (caller falls back) if `tabID` is not an ungrouped normal tab.
+    /// `allowingLocalFile` as for `addTab(in:url:parentID:allowingLocalFile:)`.
     @discardableResult
-    func addTabInSplit(with tabID: UUID, url: URL, in space: Space) -> BrowserTab? {
-        addTabInSplit(with: tabID, rightPane: .url(url), in: space)
+    func addTabInSplit(with tabID: UUID, url: URL, in space: Space, allowingLocalFile: Bool = false) -> BrowserTab? {
+        addTabInSplit(with: tabID, rightPane: .url(url), in: space, allowingLocalFile: allowingLocalFile)
     }
 
-    private func addTabInSplit(with tabID: UUID, rightPane: SplitPaneContent, in space: Space) -> BrowserTab? {
+    private func addTabInSplit(with tabID: UUID, rightPane: SplitPaneContent, in space: Space,
+                               allowingLocalFile: Bool = false) -> BrowserTab? {
         guard let anchorIndex = space.tabs.firstIndex(where: { $0.id == tabID }),
               space.tabs[anchorIndex].splitGroupID == nil else { return nil }
 
@@ -3783,7 +3785,7 @@ class TabStore {
         registerOpenInSplitUndo(removing: [tab.id], in: space)
         notifyObservers { $0.tabStoreDidInsertTab(tab, at: insertAt, in: space) }
         scheduleSave()
-        if case .url(let url) = rightPane { tab.load(url) }
+        if case .url(let url) = rightPane { tab.load(url, allowingLocalFile: allowingLocalFile) }
         return tab
     }
 
@@ -3891,7 +3893,7 @@ class TabStore {
     /// lands after this one.
     @discardableResult
     func addSplitInNormalSection(copying parentTabID: UUID, rightPane: SplitPaneContent,
-                                 in space: Space) -> BrowserTab? {
+                                 in space: Space, allowingLocalFile: Bool = false) -> BrowserTab? {
         guard splitOpening(from: parentTabID, in: space) == .inNormalSection,
               let parentURL = space.displayableTab(id: parentTabID)?.url else { return nil }
 
@@ -3915,7 +3917,7 @@ class TabStore {
         scheduleSave()
         // The parent's own committed URL, which may be one of Detour's pages.
         left.loadRecordedURL(parentURL)
-        if case .url(let url) = rightPane { right.load(url) }
+        if case .url(let url) = rightPane { right.load(url, allowingLocalFile: allowingLocalFile) }
         return right
     }
 

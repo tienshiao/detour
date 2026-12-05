@@ -1558,13 +1558,15 @@ class BrowserTab: NSObject {
             navigationPolicyLog.notice("Refused a file:// load the user did not ask for")
             return
         }
-        armedLocalFileURL = isLocalFile ? url : nil
         nextVisitIsTyped = typed
         // A later load is not the routed link's (TASK-205): `openLink` records
         // it after its own load, and a load the user starts in a tab whose
         // routed navigation was stopped must not put windows back.
         routedOpen = nil
         if isSleeping { wake(supersededByLoad: true) }
+        // Both armings after the wake: a restored session's URL reaches the
+        // URL observer during `wake`, and that observer drops either one.
+        armedLocalFileURL = isLocalFile ? url : nil
         armedInternalPage = page
         // The user (or a caller acting for them) asked for this page: it
         // replaces whatever session was being restored, and a failure now earns

@@ -382,6 +382,30 @@ nonisolated final class QuickDetourExtensionTests: XCTestCase {
         let all = try await pagePromise("chrome.windows.getAll({ populate: true })", in: page)
         XCTAssertEqual(hello["windowId"] as? Int, popupWindows(in: all["value"]).first?["id"] as? Int,
                        "sender.tab is the Quick Detour's tab")
+
+        // A local file page (TASK-421) gets no content script, `<all_urls>`
+        // granted or not: WebKit gives an extension file:// access only when
+        // the app turns on `_hasAccessToFileURLs`, which Detour never does.
+        // That is what keeps an extension from steering a file page, whose
+        // own navigations `LocalFileNavigationPolicy` trusts, to other files.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("QDFile-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        tempDirs.append(dir)
+        let file = dir.appendingPathComponent("local.html")
+        try Data("<html><head><title>Local</title></head><body>local</body></html>".utf8).write(to: file)
+        let hellosBefore = ((seen["hellos"] as? [Any]) ?? []).count
+        controller.load(file, typed: true, allowingLocalFile: true)
+        try await waitUntil("the file page to load") {
+            !(controller.tab?.isLoading ?? true) && controller.tab?.webView?.url == file
+        }
+        // Give a content script that was going to run time to run and report.
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        let fileMark = try await webView.callAsyncJavaScript(
+            "return document.documentElement.getAttribute('data-quick-detour-hello');",
+            arguments: [:], contentWorld: .page) as? String
+        XCTAssertNil(fileMark, "no content script ran in the file page")
+        let seenAfter = try await worker("seen", via: page)
+        XCTAssertEqual(((seenAfter["hellos"] as? [Any]) ?? []).count, hellosBefore, "\(seenAfter)")
     }
 
     /// The window's extension button acts on its page: with no popup, the

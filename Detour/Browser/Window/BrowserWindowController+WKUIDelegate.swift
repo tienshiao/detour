@@ -15,6 +15,13 @@ extension BrowserWindowController: WKUIDelegate {
         // window.open() never consults decidePolicy; refuse here rather than
         // open a tab whose only navigation the policy would then cancel.
         if InternalPage.isInternal(url) { return nil }
+        // A local file (TASK-421) only from a file page: one of its links, or
+        // its script's window.open, which it could navigate to anyway. The
+        // link menu's actions then open it through the trusted load where the
+        // user picked; `addTab(in:url:)` and the rest would refuse it and
+        // leave an empty tab, window or pane behind.
+        let isLocalFile = LocalFile.isFileURL(url)
+        if isLocalFile, !LocalFileNavigationPolicy.requesterIsLocalFile(navigationAction) { return nil }
 
         // Open Link in New Tab and in New Window go where a route sends the
         // link, as a Cmd+click does: cancelled here, opened one main-queue
@@ -30,20 +37,20 @@ extension BrowserWindowController: WKUIDelegate {
 
         switch linkAction {
         case .openInNewTab:
-            _ = TabStore.shared.addTab(in: space, url: url, parentID: selectedTabID)
+            _ = TabStore.shared.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: isLocalFile)
         case .openInNewWindow:
             // A Private window's link opens in a new Private window, never
             // in a normal one on the last normal space (and its profile).
             if let appDelegate = NSApp.delegate as? AppDelegate {
-                appDelegate.createNewWindowWithURL(url, incognito: isIncognito)
+                appDelegate.createNewWindowWithURL(url, incognito: isIncognito, allowingLocalFile: isLocalFile)
             }
         case .openInSplitView:
             // The tab whose page the menu was opened on, by Option-click's rules.
             if let clickedTab = tab(owning: webView) {
-                openLinkInSplit(url, from: clickedTab, in: space)
+                openLinkInSplit(url, from: clickedTab, in: space, allowingLocalFile: isLocalFile)
             }
         case .openInQuickDetour:
-            openLinkInQuickDetourFromMenu(url, firing: webView, in: space)
+            openLinkInQuickDetourFromMenu(url, firing: webView, in: space, allowingLocalFile: isLocalFile)
         case nil:
             // A page's own new-window request (a `target=_blank` link, a
             // script's window.open) for a `data:` URL. A peek below loads the
@@ -66,7 +73,9 @@ extension BrowserWindowController: WKUIDelegate {
                 isLinkActivation: navigationAction.navigationType == .linkActivated, wantsPopup: wantsPopup)
             let routed = routedDecision(for: inPageLinkRequest(for: navigationAction, to: url, in: webView, entry: entry))
             var peekHost: BrowserTab?
-            if let host = peekHostTab(firing: webView),
+            // Never for a file: the peek's fresh web view has no file page to
+            // vouch for the load, so the policy would refuse it.
+            if !isLocalFile, let host = peekHostTab(firing: webView),
                PeekAnchor.anchorURL(forTabID: host.id, pinnedEntries: space.pinnedEntries,
                                     favorites: space.profile?.favorites ?? []) != nil,
                PeekAnchor.scriptedWindowPeeks(to: url, wantsPopup: wantsPopup,

@@ -299,8 +299,10 @@ extension BrowserWindowController: TabSidebarDelegate {
         guard let url else { return }
         // An internal page is duplicated by opening it again: `addTab(in:url:)`
         // refuses the scheme, which would leave a blank tab behind (TASK-86).
+        // A local file the tab shows is its own recorded URL, so it comes too
+        // (TASK-421); plain `addTab(in:url:)` would refuse it.
         let newTab = InternalPage(url: url).map { store.addTab(in: space, internalPage: $0) }
-            ?? store.addTab(in: space, url: url)
+            ?? store.addTab(in: space, url: url, allowingLocalFile: LocalFile.isFileURL(url))
         selectTab(id: newTab.id)
     }
 
