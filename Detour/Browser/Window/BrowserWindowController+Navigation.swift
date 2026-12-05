@@ -58,8 +58,8 @@ extension BrowserWindowController: WKNavigationDelegate {
         // (Shift) or a split pane (Option), each through the trusted load:
         // the page asked, and the new web view has no file page of its own to
         // vouch for it. Every other allowed navigation happens where WebKit
-        // puts it, as does a modifier click a web link would also let through
-        // (Shift or Option while a Peek is up).
+        // puts it, as does Shift or Option while a Peek is up (where a web
+        // link's Option-click is a download instead).
         if LocalFile.isFileURL(navigationAction.request.url) {
             guard let tab = tab(owning: webView), tab.authorizesNavigation(navigationAction, in: webView) else {
                 return .cancel

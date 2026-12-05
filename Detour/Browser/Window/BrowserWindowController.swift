@@ -3205,6 +3205,10 @@ class BrowserWindowController: NSWindowController {
     func showPeekOverlay(url: URL, clickPoint: CGPoint? = nil, interactionState: Data? = nil,
                          allowingLocalFile: Bool = false) {
         guard let tab = selectedTab, let space = activeSpace else { return }
+        // A file nobody vouched for is refused before anything changes: an
+        // empty Peek would still record it as `peekURL`, which a re-present
+        // (`restorePeekOverlayIfNeeded`) trusts as Detour's own.
+        if LocalFile.isFileURL(url), !allowingLocalFile { return }
 
         if let existingPeek = tab.peekTab, let peekWebView = existingPeek.webView {
             if existingPeek.url != url {

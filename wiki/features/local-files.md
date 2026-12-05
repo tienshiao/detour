@@ -133,7 +133,8 @@ background tab, Shift a Peek (`showPeekOverlay(…, allowingLocalFile:)` loads
 a file through the Peek tab's own `load`, which arms it), Option a split
 pane. Opt-Cmd is a Cmd-click, since a Quick Detour takes web links only
 (TASK-300), as the link menu's Open Link in Quick Detour is. With a Peek up,
-Shift and Option keep the click in place, as for a web link. Any other
+Shift and Option keep the click in place (a web link's Option-click there is
+a download). Any other
 allowed navigation happens where WebKit puts it; a Quick Detour navigates in
 place. A Peek Detour recorded itself (`peekURL`, re-presented after a tab
 switch, a relaunch or an Undo of Close Peek) loads its file the same trusted

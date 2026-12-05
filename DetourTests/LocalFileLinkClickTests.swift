@@ -199,10 +199,10 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
         try await waitUntil("the tab to settle") { tab.webView?.isLoading == false }
 
         wc.showPeekOverlay(url: secondURL)
-        let refused = try XCTUnwrap(tab.peekTab)
         try await settle()
-        XCTAssertNil(refused.webView?.url, "a plain Peek of a file loads nothing")
-        XCTAssertNil(refused.armedLocalFileURL)
+        XCTAssertNil(tab.peekTab, "a plain Peek of a file opens nothing")
+        XCTAssertNil(wc.peekOverlayView)
+        XCTAssertNil(tab.peekURL, "nor records a Peek URL a re-present would trust")
 
         wc.showPeekOverlay(url: indexURL, allowingLocalFile: true)
         try await waitForTitle("Index", of: tab.peekTab)
