@@ -38,12 +38,14 @@ extension BrowserWindowController {
     /// window's space's), one main-queue turn later so the policy decision
     /// returns first. Its Open in names this window's space when it is the
     /// same profile's.
-    func openQuickDetour(_ url: URL, firing webView: WKWebView) {
+    /// `allowingLocalFile` for a file page's link to a file (TASK-423).
+    func openQuickDetour(_ url: URL, firing webView: WKWebView, allowingLocalFile: Bool = false) {
         guard let profile = tab(owning: webView)?.owningProfile ?? activeSpace?.profile else { return }
         let sourceSpace = activeSpace
         log.info("Opt-Cmd-click: Quick Detour")
         DispatchQueue.main.async {
-            QuickDetourWindowController.open(profile: profile, sourceSpace: sourceSpace, url: url)
+            QuickDetourWindowController.open(profile: profile, sourceSpace: sourceSpace, url: url,
+                                             allowingLocalFile: allowingLocalFile)
         }
     }
 
@@ -52,12 +54,14 @@ extension BrowserWindowController {
     /// page's profile (Private in a Private window, a Peek's on the window's
     /// space's); any other link is no Quick Detour click, which then is a
     /// Cmd-click: a tab in the background.
-    /// `allowingLocalFile` for a file page's link to a file (TASK-421), which
-    /// is no web link: the background tab loads it.
+    /// `allowingLocalFile` for a file page's link to a file (TASK-421): the
+    /// Quick Detour loads it (TASK-423). A file nobody vouched for opens
+    /// nothing, rather than an empty window.
     func openLinkInQuickDetourFromMenu(_ url: URL, firing webView: WKWebView, in space: Space,
                                        allowingLocalFile: Bool = false) {
+        if LocalFile.isFileURL(url), !allowingLocalFile { return }
         if QuickDetour.opensLinkInQuickDetour(url) {
-            openQuickDetour(url, firing: webView)
+            openQuickDetour(url, firing: webView, allowingLocalFile: allowingLocalFile)
         } else {
             _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: allowingLocalFile)
         }

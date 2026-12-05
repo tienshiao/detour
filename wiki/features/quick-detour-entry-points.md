@@ -60,11 +60,16 @@ Split View is not). It works as the other items do: it sets
 `contextMenuLinkAction = .openInQuickDetour` and performs WebKit's Open Link
 in New Window item, whose `createWebViewWith` hands the link to
 `openLinkInQuickDetourFromMenu(_:firing:in:)`. That does what an
-Opt-Cmd-click on the link does: a web link (`QuickDetour.opensLinkInQuickDetour`,
-http or https — the rule `inPageLinkClickBranch` now reads too) opens in
-`openQuickDetour(_:firing:)`, the page's profile (Private in a Private
-window; a Peek's is the window's space's), and is never routed; any other
-link is no Quick Detour click, so it is a Cmd-click: a background tab.
+Opt-Cmd-click on the link does: a web link or a local file
+(`QuickDetour.opensLinkInQuickDetour`: http, https or file — the rule
+`inPageLinkClickBranch` now reads too) opens in `openQuickDetour(_:firing:)`,
+the page's profile (Private in a Private window; a Peek's is the window's
+space's), and is never routed; any other link (`mailto:`, `data:`,
+`detour:`) is no Quick Detour click, so it is a Cmd-click: a background tab.
+`file` joined the rule with TASK-423: the http/https rule predates file
+support (TASK-421) and was there to keep links like `mailto:` out. Only a
+file page's link to a file gets that far, through the trusted load; see
+[Local files](./local-files.md).
 
 # Opt-Cmd-click on a sidebar tab: a copy
 

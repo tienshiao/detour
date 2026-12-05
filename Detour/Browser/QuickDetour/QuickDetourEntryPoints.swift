@@ -91,10 +91,12 @@ extension QuickDetour {
 
     /// Whether a link Opt-Cmd-clicked, or opened with the link menu's Open
     /// Link in Quick Detour (TASK-300), opens a Quick Detour: a web link
-    /// (http or https) does; any other is a Cmd-click instead.
+    /// (http or https) or a local file (TASK-423; only a file page's link to
+    /// a file gets that far, and it opens through the trusted load) does; any
+    /// other (`mailto:`, `data:`, `detour:`) is a Cmd-click instead.
     static func opensLinkInQuickDetour(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
-        return scheme == "http" || scheme == "https"
+        return scheme == "http" || scheme == "https" || scheme == LocalFile.scheme
     }
 
     /// The pane of a split row a click at `x` (from the row's leading edge)

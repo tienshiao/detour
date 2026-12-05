@@ -19,6 +19,7 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
     @MainActor private var store: TabStore { .shared }
 
     private var windowsBefore: Set<ObjectIdentifier> = []
+    private var savedOptionCommandClick = true
     private var quickDetoursBefore: Set<ObjectIdentifier> = []
     private var space: Space!
     private var root: URL!
@@ -30,6 +31,8 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
         appDelegate = try XCTUnwrap(NSApp.delegate as? AppDelegate)
         windowsBefore = Set(browserWindows().map(ObjectIdentifier.init))
         quickDetoursBefore = Set(QuickDetourWindowController.openControllers.map(ObjectIdentifier.init))
+        savedOptionCommandClick = QuickDetourSettings.shared.isOptionCommandClickEnabled
+        QuickDetourSettings.shared.isOptionCommandClickEnabled = true
         let profileID = try XCTUnwrap(store.nonIncognitoSpaces.first).profileID
         space = store.addSpace(name: "Local File Clicks", emoji: "📄", colorHex: "007AFF", profileID: profileID)
 
@@ -51,6 +54,7 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
     }
 
     @MainActor override func tearDown() async throws {
+        QuickDetourSettings.shared.isOptionCommandClickEnabled = savedOptionCommandClick
         for controller in QuickDetourWindowController.openControllers
         where !quickDetoursBefore.contains(ObjectIdentifier(controller)) {
             controller.closeDisposition = .discard
@@ -110,6 +114,10 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
         space.tabs.filter { $0.url?.standardizedFileURL == url.standardizedFileURL }
     }
 
+    @MainActor private func newQuickDetours() -> [QuickDetourWindowController] {
+        QuickDetourWindowController.openControllers.filter { !quickDetoursBefore.contains(ObjectIdentifier($0)) }
+    }
+
     /// Time for a click that should do nothing to have done something.
     @MainActor private func settle() async throws { try await Task.sleep(nanoseconds: 700_000_000) }
 
@@ -154,9 +162,27 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
         XCTAssertEqual(tab.webView?.title, "Index")
     }
 
-    /// A Quick Detour takes web links only (TASK-300), so Opt-Cmd on a file
-    /// link is a Cmd-click, as the link menu's Open Link in Quick Detour is.
-    @MainActor func testOptionCmdClickOpensTheFileInABackgroundTabNotAQuickDetour() async throws {
+    /// Opt-Cmd opens a Quick Detour on the page's profile with the file
+    /// (TASK-423), as it does a web link.
+    @MainActor func testOptionCmdClickOpensTheFileInAQuickDetour() async throws {
+        let wc = makeWindow()
+        let tab = try await openIndex(in: wc)
+
+        try await click(in: tab.webView, [.command, .option])
+        try await waitUntil("the Quick Detour to open") { self.newQuickDetours().count == 1 }
+        let quickDetour = try XCTUnwrap(newQuickDetours().first)
+        try await waitForTitle("Second", of: quickDetour.tab)
+
+        XCTAssertEqual(quickDetour.tab?.url?.standardizedFileURL, secondURL.standardizedFileURL)
+        XCTAssertTrue(quickDetour.profile === space.profile, "the page's profile")
+        XCTAssertTrue(tabs(showing: secondURL).isEmpty, "no tab")
+        XCTAssertNil(store.splitGroup(containing: tab.id, in: space), "Option within Opt-Cmd is no split")
+        XCTAssertEqual(tab.webView?.title, "Index", "the clicked tab stays on its page")
+    }
+
+    /// With the Opt-Cmd setting off, Opt-Cmd is a Cmd-click, as for a web link.
+    @MainActor func testOptionCmdClickWithTheSettingOffOpensABackgroundTab() async throws {
+        QuickDetourSettings.shared.isOptionCommandClickEnabled = false
         let wc = makeWindow()
         let tab = try await openIndex(in: wc)
 
@@ -165,10 +191,26 @@ nonisolated final class LocalFileLinkClickTests: XCTestCase {
         try await waitForTitle("Second", of: tabs(showing: secondURL).first)
 
         XCTAssertEqual(wc.selectedTabID, tab.id)
-        XCTAssertNil(store.splitGroup(containing: tab.id, in: space), "Option within Opt-Cmd is no split")
-        XCTAssertTrue(QuickDetourWindowController.openControllers.allSatisfy {
-            quickDetoursBefore.contains(ObjectIdentifier($0))
-        }, "no Quick Detour")
+        XCTAssertTrue(newQuickDetours().isEmpty, "no Quick Detour")
+    }
+
+    /// The link menu's Open Link in Quick Detour, as `createWebViewWith`
+    /// hands it a file page's file link (vouched for), and a file nobody
+    /// vouched for, which opens nothing rather than an empty window.
+    @MainActor func testOpenLinkInQuickDetourFromTheMenuOpensAVouchedForFileOnly() async throws {
+        let wc = makeWindow()
+        let tab = try await openIndex(in: wc)
+        let webView = try XCTUnwrap(tab.webView)
+
+        wc.openLinkInQuickDetourFromMenu(secondURL, firing: webView, in: space)
+        try await settle()
+        XCTAssertTrue(newQuickDetours().isEmpty, "an unvouched file opens nothing")
+        XCTAssertTrue(tabs(showing: secondURL).isEmpty)
+
+        wc.openLinkInQuickDetourFromMenu(secondURL, firing: webView, in: space, allowingLocalFile: true)
+        try await waitUntil("the Quick Detour to open") { self.newQuickDetours().count == 1 }
+        try await waitForTitle("Second", of: newQuickDetours().first?.tab)
+        XCTAssertTrue(tabs(showing: secondURL).isEmpty, "no tab")
     }
 
     // MARK: - With a Peek up

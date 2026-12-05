@@ -213,6 +213,7 @@ nonisolated final class OpenInQuickDetourMenuTests: XCTestCase {
     @MainActor func testOnlyWebLinksOpenAQuickDetour() {
         XCTAssertTrue(QuickDetour.opensLinkInQuickDetour(URL(string: "https://example.com/")!))
         XCTAssertTrue(QuickDetour.opensLinkInQuickDetour(URL(string: "HTTP://example.com/")!))
+        XCTAssertTrue(QuickDetour.opensLinkInQuickDetour(URL(string: "file:///tmp/a.html")!), "a local file (TASK-423)")
         XCTAssertFalse(QuickDetour.opensLinkInQuickDetour(URL(string: "mailto:a@example.com")!))
         XCTAssertFalse(QuickDetour.opensLinkInQuickDetour(URL(string: "data:text/plain,hi")!))
         XCTAssertFalse(QuickDetour.opensLinkInQuickDetour(URL(string: "detour://history")!))

@@ -65,6 +65,8 @@ nonisolated final class LinkRoutingEligibilityTests: XCTestCase {
 
     @MainActor func testOptionCommandToANonWebURLIsNotRoutedAndNotAQuickDetour() {
         XCTAssertEqual(click("mailto:a@example.com", modifiers: [.command, .option]), .notRouted(.notWebURL))
+        XCTAssertEqual(click("file:///tmp/a.html", modifiers: [.command, .option]), .notRouted(.notWebURL),
+                       "routes never take a file, whatever the click")
     }
 
     @MainActor func testTheModifierBranchesInTheirOrder() {
@@ -78,6 +80,8 @@ nonisolated final class LinkRoutingEligibilityTests: XCTestCase {
         XCTAssertEqual(branch([.command, .option], url("mailto:a@example.com")), .backgroundTab,
                        "a non-web link keeps the Cmd branch (its own handling)")
         XCTAssertEqual(branch([.command, .option], url("http://example.com/")), .quickDetour)
+        XCTAssertEqual(branch([.command, .option], url("file:///tmp/a.html")), .quickDetour, "a local file (TASK-423)")
+        XCTAssertEqual(branch([.command, .option], url("file:///tmp/a.html"), on: false), .backgroundTab)
         XCTAssertEqual(branch(.command), .backgroundTab)
         XCTAssertEqual(branch([.command, .shift]), .backgroundTab)
         XCTAssertEqual(branch(.shift), .peek)

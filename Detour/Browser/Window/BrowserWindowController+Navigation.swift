@@ -53,9 +53,9 @@ extension BrowserWindowController: WKNavigationDelegate {
         // A local file (TASK-421), decided as early and for the same reason:
         // never routed or offered to an external application, and never
         // peeked by the anchor intercept. An allowed link click takes the
-        // modifier branch a web link would (TASK-422): a background tab (Cmd,
-        // and Opt-Cmd, since a Quick Detour takes web links only), a Peek
-        // (Shift) or a split pane (Option), each through the trusted load:
+        // modifier branch a web link would (TASK-422): a Quick Detour
+        // (Opt-Cmd, TASK-423), a background tab (Cmd), a Peek (Shift) or a
+        // split pane (Option), each through the trusted load:
         // the page asked, and the new web view has no file page of its own to
         // vouch for it. Every other allowed navigation happens where WebKit
         // puts it, as does Shift or Option while a Peek is up (where a web
@@ -65,7 +65,8 @@ extension BrowserWindowController: WKNavigationDelegate {
                 return .cancel
             }
             if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
-               openLocalFileLink(url, modifiers: navigationAction.modifierFlags, clickedTab: tab, firing: webView) {
+               openLocalFileLink(url, modifiers: navigationAction.modifierFlags,
+                                 isUserGesture: Self.isUserGesture(navigationAction), clickedTab: tab, firing: webView) {
                 return .cancel
             }
             return .allow
@@ -602,13 +603,16 @@ extension BrowserWindowController: WKNavigationDelegate {
     /// A file page's link to another file, opened where its modifiers send a
     /// web link (TASK-422); false when they keep it in place. The caller has
     /// already authorized the navigation, so every load here is a trusted one.
-    private func openLocalFileLink(_ url: URL, modifiers flags: NSEvent.ModifierFlags,
+    /// As for a web link, only a real click opens a Quick Detour: a script's
+    /// synthetic Opt-Cmd `click()` is a Cmd-click.
+    private func openLocalFileLink(_ url: URL, modifiers flags: NSEvent.ModifierFlags, isUserGesture: Bool,
                                    clickedTab: BrowserTab, firing webView: WKWebView) -> Bool {
         switch inPageLinkClickBranch(Self.linkClickModifiers(flags), target: url,
                                      quickDetourClickEnabled: QuickDetourSettings.shared.isOptionCommandClickEnabled) {
+        case .quickDetour where isUserGesture:
+            openQuickDetour(url, firing: webView, allowingLocalFile: true)
+            return true
         case .quickDetour, .backgroundTab:
-            // `.quickDetour` is never chosen for a file; kept with Cmd so a
-            // later change to that rule cannot drop a click on the floor.
             guard let space = activeSpace else { return false }
             _ = store.addTab(in: space, url: url, parentID: selectedTabID, allowingLocalFile: true)
             return true

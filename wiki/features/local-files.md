@@ -131,8 +131,9 @@ allowed link click then takes the branch `inPageLinkClickBranch` picks for a
 web link, through the trusted load (TASK-422):[^click-tests] Cmd opens a
 background tab, Shift a Peek (`showPeekOverlay(…, allowingLocalFile:)` loads
 a file through the Peek tab's own `load`, which arms it), Option a split
-pane. Opt-Cmd is a Cmd-click, since a Quick Detour takes web links only
-(TASK-300), as the link menu's Open Link in Quick Detour is. With a Peek up,
+pane, and Opt-Cmd a Quick Detour on the page's profile (TASK-423; with the
+setting off, or from a script's synthetic click, it is a Cmd-click, as for a
+web link). With a Peek up,
 Shift and Option keep the click in place (a web link's Option-click there is
 a download). Any other
 allowed navigation happens where WebKit puts it; a Quick Detour navigates in
@@ -146,8 +147,9 @@ navigation action.
 
 The link menu (`webView(_:createWebViewWith:…)`) opens a file link only when
 the requesting frame is a file page, and then through the trusted load: Open
-Link in New Tab, New Window, Split View and Quick Detour (a background tab for
-a file). The menu's path never peeks a file (a `target=_blank` link on a
+Link in New Tab, New Window, Split View and Quick Detour (TASK-423;
+`openLinkInQuickDetourFromMenu` opens nothing for a file it is not told the
+page vouched for). The menu's path never peeks a file (a `target=_blank` link on a
 pinned tab); Shift-click is the way to peek one. Duplicate, a Quick Detour's Open in, and the sidebar's Quick
 Detour copy pass the tab's own recorded file URL the same way.
 
