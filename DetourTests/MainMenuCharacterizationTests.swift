@@ -241,6 +241,8 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
         "Open Quick Detour in Space | ⌘o | openInDefaultSpace: | nil | 0",
         "---",
         "Import from Arc… | ⌘ | importFromArc: | nil | 0",
+        "---",
+        "Print… | ⌘p | printPage: | nil | 0",
         "[Edit]",
         "Undo | ⌘z | browserUndo: | nil | 0",
         "Redo | ⌘Z | browserRedo: | nil | 0",
@@ -319,6 +321,7 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
         "File › newQuickDetourWindow:",
         "File › openInDefaultSpace:",
         "File › importFromArc:",
+        "File › printPage:",
         "Edit › browserUndo:",
         "Edit › browserRedo:",
         "Edit › copyCurrentURL:",
@@ -424,8 +427,10 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
         titles["File › togglePinTab:"] = "Pin Tab"
         XCTAssertEqual(Self.enablement(in: try XCTUnwrap(wc.window)), expected(
             // Back: a root tab with no history (TASK-377).
-            off: Set(["File › reopenClosedTab:", "File › openInDefaultSpace:", "Edit › browserUndo:",
-                      "Edit › browserRedo:", "Navigate › goBack:"]).union(archiveOff),
+            // Print: the .invalid page has no document by the time the menu
+            // is read (PagePrintRules.canPrint; TASK-416).
+            off: Set(["File › reopenClosedTab:", "File › openInDefaultSpace:", "File › printPage:",
+                      "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:"]).union(archiveOff),
             retitled: titles))
     }
 
@@ -434,7 +439,7 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
         spin()
         XCTAssertEqual(Self.enablement(in: try XCTUnwrap(wc.window)), expected(
             off: Set(["File › reopenClosedTab:", "File › togglePinTab:", "File › openInDefaultSpace:",
-                      "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:",
+                      "File › printPage:", "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:",
                       "Navigate › selectPreviousTab:", "Navigate › selectNextTab:", "Spaces › nextSpace:"])
                 .union(archiveOff),
             retitled: Self.browserTitles))
@@ -445,7 +450,7 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
         spin()
         XCTAssertEqual(Self.enablement(in: try XCTUnwrap(wc.window)), expected(
             off: Set(["File › reopenClosedTab:", "File › togglePinTab:", "File › openInDefaultSpace:",
-                      "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:",
+                      "File › printPage:", "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:",
                       "Navigate › selectPreviousTab:",
                       "Navigate › selectNextTab:", "Navigate › showArchivedTabs:", "Navigate › clearArchivedTabs:",
                       "Spaces › nextSpace:", "Spaces › previousSpace:", "Spaces › openSpacesSettings:"]

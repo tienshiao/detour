@@ -328,4 +328,7 @@ final class QuickDetourPalettePanel: NSPanel {
     @objc func moveSelectedTabToSpace(_ sender: Any?) {}
     @objc func openSpacesSettings(_ sender: Any?) {}
     @objc func showWebInspector(_ sender: Any?) {}
+    /// Print (TASK-416): without it ⌘P went on to the browser window behind
+    /// the launcher and printed its page.
+    @objc func printPage(_ sender: Any?) {}
 }
