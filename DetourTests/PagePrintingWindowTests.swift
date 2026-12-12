@@ -1,3 +1,4 @@
+import GRDB
 import PDFKit
 import WebKit
 import XCTest
@@ -149,6 +150,46 @@ nonisolated final class PagePrintingWindowTests: XCTestCase {
         XCTAssertTrue(wc.isIncognito)
         XCTAssertTrue(HistoryDatabase.shared.visits(spaceIDs: [space.id.uuidString], limit: 10).isEmpty,
                       "printing from a Private window records nothing")
+    }
+
+    /// Printing from a Private window, from the menu and from the page's own
+    /// `window.print()`, writes nothing to the session database or history
+    /// (TASK-416 #8). The session database's connection counts every row it
+    /// writes (`totalChangesCount`); a save scheduled by printing would land
+    /// within a second, so the count is read again after that.
+    @MainActor func testPrintingFromAPrivateWindowWritesNothingToTheSessionOrHistory() async throws {
+        let (wc, space) = try makeWindow()
+        XCTAssertTrue(wc.isIncognito)
+        let tab = addTab(in: wc, space)
+        wc.selectTab(id: tab.id)
+        try await load(Self.longPage("Private"), in: tab, url: "https://print.example/private")
+        let webView = try XCTUnwrap(tab.webView)
+
+        // Write what opening the window and the tab scheduled, then wait out a
+        // save delay and check nothing else is still writing.
+        wc.store.saveNow()
+        let sessionDB = wc.store.appDB.dbQueue
+        let settled = try await sessionDB.read { $0.totalChangesCount }
+        try await Task.sleep(for: .milliseconds(1500))
+        let before = try await sessionDB.read { $0.totalChangesCount }
+        XCTAssertEqual(before, settled, "precondition: nothing writes the session while the page sits there")
+
+        wc.printPage(nil)
+        try await waitForPrints(1)
+        clock += 120  // past any back-off from an earlier test's page
+        webView.evaluateJavaScript("window.print(); 'returned'") { _, _ in }
+        try await waitForPrints(2)
+        try await Task.sleep(for: .milliseconds(1500))
+
+        let after = try await sessionDB.read { $0.totalChangesCount }
+        XCTAssertEqual(after, before, "printing wrote nothing to the session database")
+        let session = wc.store.appDB.loadSession()
+        XCTAssertFalse(session?.spaces.contains { $0.0.id == space.id.uuidString } ?? false,
+                       "the Private space has no row")
+        XCTAssertFalse(session?.spaces.contains { $0.1.contains { $0.id == tab.id.uuidString } } ?? false,
+                       "nor its tab")
+        XCTAssertTrue(HistoryDatabase.shared.visits(spaceIDs: [space.id.uuidString], limit: 10).isEmpty,
+                      "and history records nothing")
     }
 
     /// The header shows the page's own title, "/" and ":" included: AppKit

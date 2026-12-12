@@ -177,6 +177,10 @@ same reason.
   `print()` at once.
 - **Private windows** print like any other; printing writes nothing to
   history or the session database (the file the user saves is theirs).
+  `testPrintingFromAPrivateWindowWritesNothingToTheSessionOrHistory` reads
+  the session database connection's `totalChangesCount` before and after a
+  menu print and a `window.print()`, past the 1 s save delay; a Print made to
+  schedule a save fails it (5 rows written).
 
 # Platform behaviour measured (macOS 26, 2026-11-24)
 

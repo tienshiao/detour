@@ -1,6 +1,7 @@
 # Wiki Update Log
 
 ## 2026-12-12
+* **Update**: TASK-416 — [Printing](features/printing.md): the Private-window claim (nothing written to history or the session database) now has a test, using the session connection's `totalChangesCount`.
 * **Update**: TASK-416 — [Printing](features/printing.md): the panel's new Detour section, "Print headers and footers" (on by default, remembered; `PrintOptionsAccessory`); AppKit itself draws the job title, date and page number once the setting is on, so Detour's own title header printed it twice and was removed (the address footer stays); the panel sizes an accessory from its view's frame, not its constraints. The job title is no longer cleaned up for file names (AppKit prints it in the header; Save as PDF needs no clean-up, measured).
 * **Update**: TASK-416 — [Printing](features/printing.md): the runtime check found that "headers and footers" cannot be turned on (off by default in AppKit, no checkbox in Detour's panel; Safari adds one with an accessory), so real printouts carry no title or address; the page no longer says the panel has that option. Runtime coverage recorded.
 
