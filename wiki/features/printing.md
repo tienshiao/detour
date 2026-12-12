@@ -40,6 +40,15 @@ sheet on the window. The panel's PDF menu saves a PDF. What is printed:
 - else the **selected tab**, which in a split is the focused pane only;
 - in a Quick Detour or quarantine window, its page.
 
+With the **Quick Detour launcher** in front, Print is disabled and does
+nothing: the launcher's panel answers every browser-window command with an
+empty method so none falls through to the browser window behind it
+(TASK-348), and `printPage:` shipped in 0.6.0 without one, so ⌘P there
+opened a print panel on that window (TASK-424, fixed in 0.6.1). A command
+added to the registry needs its method in `QuickDetourLauncherPanel`;
+`QuickDetourLauncherTests` fails until it has one, and
+`MainMenuCharacterizationTests` until the menu's golden lists the item.
+
 The printout is the whole page, every page of it, not the visible part.
 The panel has a **Detour** section with one option, **Print headers and
 footers**, on until someone turns it off and then remembered (defaults key

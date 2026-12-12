@@ -1,6 +1,7 @@
 # Wiki Update Log
 
 ## 2026-12-12
+* **Update**: TASK-424 — [Printing](features/printing.md): Print is stopped at the Quick Detour launcher (⌘P fell through to the browser window behind it in 0.6.0); a registry command needs a launcher method and a menu-golden line.
 * **Update**: TASK-418 — [Downloads](features/downloads.md): real-drag results (receiver app, Finder copy, page drop zone and file input, popover and auto-hidden sidebar after a drag out) and three harness lessons (window-server hit test past the Dock's full-display window, Finder's password prompt for /private/var/folders, no edge-strip enter from posted moves).
 * **Update**: TASK-416 — [Printing](features/printing.md): the Private-window claim (nothing written to history or the session database) now has a test, using the session connection's `totalChangesCount`.
 * **Update**: TASK-416 — [Printing](features/printing.md): the panel's new Detour section, "Print headers and footers" (on by default, remembered; `PrintOptionsAccessory`); AppKit itself draws the job title, date and page number once the setting is on, so Detour's own title header printed it twice and was removed (the address footer stays); the panel sizes an accessory from its view's frame, not its constraints. The job title is no longer cleaned up for file names (AppKit prints it in the header; Save as PDF needs no clean-up, measured).
