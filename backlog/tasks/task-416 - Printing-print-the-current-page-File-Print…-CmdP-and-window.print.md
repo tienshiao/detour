@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-20T05:52:00Z'
-updated_date: '2026-11-24T11:54:00Z'
+updated_date: '2026-12-12T08:20:00Z'
 labels:
   - printing
   - feature
@@ -69,4 +69,6 @@ Tests (all pass, 0 print jobs in lpstat before/after every run): PagePrintRulesT
 Incident: the spike's panel mode pressed Print once and sent a real job (#98) to the Brother printer at 03:19:55; cancelled within a minute. Tests and verify never press Print.
 
 PENDING (needs an unlocked screen): /verify of the real sheet (File menu item, ⌘P, Save as PDF offered — dismissed with Cancel only), window.print() from a page, Shortcuts pane row, dark mode.
+
+2026-12-12: rebased onto main c33497f2 (only conflict: wiki/log.md, both entries kept) and fast-forwarded into main (2197622f, faa6fb60), not pushed. Before the merge, on the rebased tree (own DerivedData): PagePrintRulesTests, PagePrintingWindowTests, QuickDetourWindowTests, WebKitDelegateReachabilityTests, BrowserCommandRegistryTests, ShortcutConflictTests, ShortcutMenuTests, ShortcutsSettingsPaneTests, ShortcutBindingStoreTests, PaletteCommandsTests, PeekWindowCommandsTests, PaletteCommandWindowTests, BackForwardResponderTests, plus the local-files suites that share Quick Detour and the link menu (LocalFileIntegrationTests, LocalFileLinkClickTests, LocalFileNavigationPolicyTests, OpenInQuickDetourMenuTests, QuickDetourExtensionTests): 258 tests, 0 failures; lpstat -o empty before and after. Job #98 (the spike's Nov 24 print) checked in CUPS: cancelled after 11 s, 0 impressions and 0 sheets completed. STILL PENDING (unlocked screen): the /verify pass listed above (real sheet from the menu and Cmd+P, Save as PDF offered, Cancel only; window.print() from a page; Shortcuts pane row; dark mode); ACs stay unchecked until then.
 <!-- SECTION:NOTES:END -->
