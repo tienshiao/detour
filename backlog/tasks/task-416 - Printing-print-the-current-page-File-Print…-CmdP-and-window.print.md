@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-20T05:52:00Z'
-updated_date: '2026-12-12T08:35:00Z'
+updated_date: '2026-12-12T08:58:00Z'
 labels:
   - printing
   - feature
@@ -24,7 +24,7 @@ Detour has no printing at all today: there is no Print item in the File menu, Cm
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 File menu has Printâ€¦ (Cmd+P) that opens the standard macOS print panel for the selected tab, and the panel offers Save as PDF; the shortcut appears in the customizable shortcuts list in Settings
-- [ ] #2 The printout is the whole page content (all pages, not only the visible viewport), with the page title and URL available for the header and footer
+- [x] #2 The printout is the whole page content (all pages, not only the visible viewport), with the page title and URL available for the header and footer
 - [x] #3 In a split, Print prints the focused pane only
 - [x] #4 Print works in a window that shows the tab as a snapshot (does not own its web view), or the item is disabled there; it never prints a blank page or the snapshot image
 - [x] #5 A page calling window.print() opens the print panel for that tab, as a sheet on the window showing it; a call from a background tab, an unselected tab or an iframe is handled deliberately (decision recorded in the task), and repeated calls cannot stack panels or loop
@@ -82,4 +82,9 @@ PENDING (needs an unlocked screen): /verify of the real sheet (File menu item, â
 - #7: a 3-page PDF in a tab: All 3 Pages; detour://history: Page 1 of 1 with the list in the preview.
 - #8 left open: PagePrintingWindowTests prints from Private windows and checks history stays empty; the session database is not checked by a test or at runtime.
 - #9: rules covered by tests (258 passed on the rebased tree); panel and preview checked at runtime in light and dark appearance.
+
+2026-12-12, gap #2 closed (e3093734): PrintOptionsAccessory adds a Detour section to the print panel with 'Print headers and footers' (on by default, remembered under PrintHeadersAndFooters in the data directory's defaults; preview and summary follow the checkbox). Found on the way: with the setting on, AppKit itself draws the job title + date at the top and 'Page n of m' at the bottom, so Detour's own title header printed the title twice (PDF text: 'Whole Title' at y=755 twice); the header methods were removed, the address footer stays. Review (/code-review medium): 1 finding, the job title was cleaned up for file names ('10:30' -> '10-30') and that is now what the header prints; per the user's choice the title is used as it is: the real Save as PDF sheet, opened through Accessibility and cancelled, proposed 'Meeting at 10/30 / Notes' (a colon's Finder display) with the real title in the PDF's Title field, so no clean-up is needed. Also: the panel sizes an accessory's group from the view's frame, not its constraints (the user saw the checkbox spill out of a too-short group; fixed by setting the frame to fittingSize; the group is as wide as the checkbox, the panel does not stretch it).
+Tests: PrintOptionsAccessoryTests 4 (new), PagePrintingWindowTests 17 (2 new: headers off prints no title or address; the header shows '10:30 / Notes' as it is; the whole-page test now runs through the real default, not a forced setting, and checks the title and address appear once), PagePrintRulesTests 8, plus the command/shortcut/palette/Peek/Quick Detour/local-files suites: 254 tests, 0 failures; lpstat -o empty before and after.
+Runtime (Debug build, isolated DetourVerify416b, panel handled only through Accessibility, Print never pressed, queue empty after every step): the Detour section with the checkbox on by default; unticking removes title/date/address/page number from the preview, ticking brings them back with the title once; the choice survived a relaunch; the group holds the checkbox in light and dark; Save as PDF sheet as above.
+Still open: #8 (Private window: history checked by tests, session database not checked).
 <!-- SECTION:NOTES:END -->
