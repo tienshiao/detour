@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-22T15:41:00Z'
-updated_date: '2026-11-24T11:56:00Z'
+updated_date: '2026-12-12T09:33:00Z'
 labels:
   - downloads
 dependencies: []
@@ -43,15 +43,15 @@ Out of scope: dragging a download still in progress, dragging several at once, a
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every row shows an icon for its file type: from the file name while downloading or when the file is absent, the Finder icon of the file once completed, and a generic document icon when the type is unknown
+- [x] #1 Every row shows an icon for its file type: from the file name while downloading or when the file is absent, the Finder icon of the file once completed, and a generic document icon when the type is unknown
 - [ ] #2 Dragging the icon of a completed download delivers the file itself, with its name and contents: checked with a Finder folder, another app (Mail or TextEdit) and a file upload target on a page in Detour
-- [ ] #3 A drop in Finder copies the file; the original stays in Downloads and the row still opens and reveals it
-- [ ] #4 No drag starts for a download that is in progress, failed or cancelled, has no destination, or whose file no longer exists, and its icon does not look draggable
-- [ ] #5 Starting, completing or cancelling a drag never opens the file; a plain click on the row still opens it, and the Cancel, Reveal and Remove button works as before
-- [ ] #6 The drag completes when it leaves the popover for another app, and afterwards neither the popover nor an auto-hidden sidebar is left stuck open
-- [ ] #7 It works the same in a Private window, whose downloads are still not saved and are still listed only in that window
-- [ ] #8 The rules for which icon a row shows and whether it can be dragged have tests covering each download state, a missing file and an empty saved path
-- [ ] #9 Checked in the running app with a real drag into another app, in light and dark appearance, or the reason it could not be is recorded; wiki/features/downloads.md is updated
+- [x] #3 A drop in Finder copies the file; the original stays in Downloads and the row still opens and reveals it
+- [x] #4 No drag starts for a download that is in progress, failed or cancelled, has no destination, or whose file no longer exists, and its icon does not look draggable
+- [x] #5 Starting, completing or cancelling a drag never opens the file; a plain click on the row still opens it, and the Cancel, Reveal and Remove button works as before
+- [x] #6 The drag completes when it leaves the popover for another app, and afterwards neither the popover nor an auto-hidden sidebar is left stuck open
+- [x] #7 It works the same in a Private window, whose downloads are still not saved and are still listed only in that window
+- [x] #8 The rules for which icon a row shows and whether it can be dragged have tests covering each download state, a missing file and an empty saved path
+- [x] #9 Checked in the running app with a real drag into another app, in light and dark appearance, or the reason it could not be is recorded; wiki/features/downloads.md is updated
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -92,4 +92,12 @@ Follow-up (2026-11-24, commits fc1232d1, 5e560a73):
 - AutomationInputTests.testARightClickOnASidebarRowsLabelOrIconOpensTheRowsMenu fails the same way at f88e3e92 (before this task), screen locked: pre-existing, not caused by this change.
 - drag-checks.py dry run (TASK418_DRY_RUN=1, nothing posted, screen locked): press/release points hit-check for the receiver, the page's #drop and #f, and the auto-hide sequence; found and fixed: the first popover of a launch was not on screen at the icon's point (the script now waits and reopens once), and the receiver is now placed beside the window, not over it. The Finder step and the captures are not dry-run (they open Finder / need painting).
 - Still: no real drag session has started anywhere (tests replace the session; runtime is locked). ACs #2, #3, #6 and the drag/appearance part of #9 are entirely pending the unlocked run (docs/harness/task418/README.md).
+
+Unlocked runtime run (2026-12-12, rebased onto main c8ff7b35, harness d281719b; download suites 98/0 on the rebased tree; locked-checks.py 14/14 again):
+- Real HID drags from the popover icon: DropReceiver got detour-task418-report.pdf (name, 193 bytes, %PDF-1.4) with source mask copy only; a Finder folder got a real copy (not an alias), original still in ~/Downloads; the fixture page's #drop zone and <input type=file> in Detour both got the file (name, size, %PDF). #2 except Mail/TextEdit, #3.
+- #6: sidebar auto-hidden, revealed, popover open with the sidebar held; after a drag out to DropReceiver the popover closed and the sidebar collapsed at once (not held), unchanged 3 s later with the pointer on the page and after a click on the page. The reveal before the drag went through the probe (sidebarHoverZoneEntered(.edge)): HID-posted moves give no edge-strip enter (timeline: no reveal in 4 s of moves, Detour active).
+- Light and dark captures of the popover: icons of draggable rows at full strength, in both.
+- #5: the plain-click-opens and Reveal paths rest on DownloadProxyIconTests (the real NSTableView press tracking); not clicked in the running app (it would open Preview on the Mac).
+- Harness fixes on the way (d281719b): window-server hit test (the Dock's window spans the display, a stuck screencaptureui did too and was quit with the user's OK); Finder destination in the home folder (a /private/var/folders target waited on an admin-password prompt the user saw); Finder window closed on cleanup.
+- Open: #2's Mail/TextEdit target was not tried (a throwaway AppKit receiver stood in).
 <!-- SECTION:NOTES:END -->
