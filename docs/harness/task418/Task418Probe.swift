@@ -9,6 +9,7 @@
 // Creating the file <probe path>.open (empty) makes the probe activate Detour
 // and open the first browser window's Downloads popover, then delete it: how
 // the real-drag runbook reopens the popover after another app came forward.
+// <probe path>.reveal does the same for the sidebar's hover reveal.
 //
 // DETOUR_TASK418_OPEN_POPOVER=1 also opens each browser window's Downloads
 // popover once that window lists a download (the endpoint cannot address
@@ -58,6 +59,18 @@ enum Task418Probe {
                         controller.window?.makeKeyAndOrderFront(nil)
                         controller.tabSidebarDidRequestShowDownloads(controller.tabSidebar,
                                                                      sourceButton: controller.tabSidebar.downloadButton)
+                    }
+                }
+                // <probe path>.reveal: what the edge strip's tracking area
+                // reports on an enter. HID-posted moves do not produce that
+                // enter here (2026-12-12), and AC #6 is about what follows
+                // the drag, not the enter itself.
+                let reveal = path + ".reveal"
+                if FileManager.default.fileExists(atPath: reveal) {
+                    try? FileManager.default.removeItem(atPath: reveal)
+                    if let controller = NSApp.windows.compactMap({ $0.windowController as? BrowserWindowController })
+                        .first(where: { $0.downloadScope == .normal }) {
+                        controller.sidebarHoverZoneEntered(.edge)
                     }
                 }
                 write(snapshot(), to: path)

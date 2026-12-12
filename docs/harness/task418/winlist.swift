@@ -6,6 +6,20 @@
 import AppKit
 
 let mainHeight = NSScreen.screens[0].frame.height
+// `winlist hit x y`: the window a click at that Cocoa point would reach, as
+// the window server hit-tests it (see drag.swift's windowAt), as JSON.
+let args = Array(CommandLine.arguments.dropFirst())
+if args.count == 3, args[0] == "hit", let x = Double(args[1]), let y = Double(args[2]) {
+    _ = NSApplication.shared
+    let number = NSWindow.windowNumber(at: NSPoint(x: x, y: y), belowWindowWithWindowNumber: 0)
+    let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(max(number, 0))) as? [[String: Any]])?.first
+    let out: [String: Any] = number > 0 && info != nil
+        ? ["owner": info?[kCGWindowOwnerName as String] as? String ?? "", "pid": info?[kCGWindowOwnerPID as String] as? Int ?? -1,
+           "number": number, "layer": info?[kCGWindowLayer as String] as? Int ?? 0]
+        : [:]
+    print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!)
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().first == "screen" {
     let f = NSScreen.screens[0].visibleFrame
     print("[\(f.minX), \(f.minY), \(f.width), \(f.height)]")

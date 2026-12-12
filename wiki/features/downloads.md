@@ -429,6 +429,34 @@ and drag, and reveal. The real drag session is not started in tests.
 The runtime checks are in the [TASK-418 harness](../../docs/harness/task418/README.md):
 a probe compiled into a harness build reads the popover's rows (the
 endpoint cannot address popovers); the real drags need the screen unlocked.
+The real drags (HID-posted, 2026-12-12) delivered the file, by name, size
+and `%PDF` bytes, to a throwaway AppKit receiver (which saw a copy-only
+mask), to a Finder folder (a real copy, not an alias, the original still in
+`~/Downloads`), and to a page's drop zone and `<input type=file>` in Detour.
+After a drag out to another app the popover closed and an auto-hidden
+sidebar collapsed at once, and stayed so with the pointer on the page and
+after a click. Mail and TextEdit were not tried.
+
+What the harness had to learn on the way:
+
+- **Hit-test with the window server, not window bounds.** On macOS 26 the
+  Dock's window spans the whole display at the Dock level and takes clicks
+  only where the Dock is drawn; `screencaptureui` can leave a full-display
+  window the same way. `NSWindow.windowNumber(at:belowWindowWithWindowNumber:)`
+  answers what a click would reach (it needs a window-server connection:
+  `_ = NSApplication.shared`, else it returns 0).
+- **Finder drops into a temp folder under `/private/var/folders` wait on an
+  administrator-password prompt**: the drop reports success to the source
+  (`.copy`) and nothing lands until someone answers. Use a folder in the
+  home directory. Close the Finder window before deleting its folder: it
+  stays on screen named after the parent ("T"), and the next run's folder
+  opens as a tab in it.
+- **HID-posted moves do not produce the edge strip's enter**, so the
+  sidebar's hover reveal cannot be driven that way (no reveal in 4 s of
+  moves along the edge, Detour active). The harness reveals through
+  `sidebarHoverZoneEntered(.edge)`, what the tracking area calls; the
+  tracking areas are also `.activeInActiveApp`, so another app in front
+  (Finder, after a Finder drop) delays the enter until Detour is activated.
 
 `DownloadManagerTests` covers the manager's persistence rules: the completion
 time (set once, unchanged by later saves, carried across a relaunch, nil for

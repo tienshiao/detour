@@ -84,7 +84,10 @@ def main():
     port = 8418
     base = f"http://127.0.0.1:{port}"
     original = os.path.expanduser("~/Downloads/detour-task418-report.pdf")
-    finder_dir = tempfile.mkdtemp(prefix="task418-finder-")
+    # In the home folder: Finder asks for an administrator password to copy
+    # into a temp folder under /private/var/folders, and the drop then waits
+    # on that prompt (2026-12-12).
+    finder_dir = tempfile.mkdtemp(prefix="task418-finder-", dir=os.path.expanduser("~"))
     receiver_log = os.path.join(out_dir, "receiver.log")
     results = []
     processes = []
@@ -112,12 +115,13 @@ def main():
         return json.loads(subprocess.run([os.path.join(bin_dir, "winlist")], capture_output=True, text=True).stdout)
 
     def top_at(point, wins=None):
-        """The frontmost normal window at `point` (Cocoa), as drag sees it."""
-        for w in wins or windows():
-            x, y, ww, hh = w["cocoa"]
-            if w["layer"] < 25 and x <= point[0] < x + ww and y <= point[1] < y + hh:
-                return w
-        return None
+        """The window a click at `point` (Cocoa) would reach, as drag sees it:
+        the window server's hit test, not window bounds (the Dock's window
+        spans the display; see drag.swift). `wins` is unused, kept for callers."""
+        out = subprocess.run([os.path.join(bin_dir, "winlist"), "hit", f"{point[0]:.1f}", f"{point[1]:.1f}"],
+                             capture_output=True, text=True).stdout
+        hit = json.loads(out or "{}")
+        return hit or None
 
     def effect(name, ok, detail=""):
         """A check of what a drag did: a note in a dry run, where nothing is posted."""
@@ -253,9 +257,12 @@ def main():
             note("finder", "skipped in a dry run (it opens a Finder window)")
         elif "finder" in steps:
             subprocess.run(["open", "-a", "Finder", finder_dir])
-            time.sleep(2)
-            fw = [w for w in windows() if w["owner"] == "Finder" and w["layer"] == 0
-                  and os.path.basename(finder_dir) in w["name"]]
+            def finder_windows():
+                return [w for w in windows() if w["owner"] == "Finder" and w["layer"] == 0
+                        and os.path.basename(finder_dir) in w["name"]]
+            locked.wait_for(lambda: bool(finder_windows()), 8, step=0.25)
+            time.sleep(0.5)
+            fw = finder_windows()
             if not fw:
                 check("finder: a Finder window on the temp folder", False, "not found (Screen Recording for titles?)")
             else:
@@ -268,7 +275,10 @@ def main():
                 # A point of the Finder window's file area that nothing covers
                 # (Detour came forward with the popover).
                 wins = windows()
-                candidates = [(fx + fwid * i / 8, fy + fh * j / 8) for j in range(1, 6) for i in range(1, 8)]
+                # The file list, not Finder's sidebar (its left ~200 pt: a drop
+                # there lands on a sidebar folder or nowhere) and not the
+                # toolbar or the path bar: middle-right first.
+                candidates = [(fx + fwid * i / 8, fy + fh * j / 8) for j in (4, 3, 5, 2) for i in (5, 6, 4, 7)]
                 target = next((p for p in candidates if (top_at(p, wins) or {}).get("owner") == "Finder"), None)
                 if not target:
                     check("finder: part of the Finder window is uncovered", False, json.dumps(fw[0]["cocoa"]))
@@ -331,9 +341,46 @@ def main():
             check("autohide: the sidebar is auto-hidden", w["autoHides"] and w["sidebarCollapsed"], json.dumps(w))
             wx, wy, ww, wh = w["frame"]
             page_point = (wx + ww * 0.6, wy + wh * 0.3)
-            move(wx + 3, wy + wh / 2)          # the left edge: hover reveal
-            time.sleep(1.2)
+            # The left edge: hover reveal. The edge strip only reports an
+            # enter (an active app, a pointer crossing into it), so walk in
+            # from the page rather than jump there.
+            edge = (wx + 3, wy + wh / 2)
+            # The strip's tracking area is .activeInActiveApp: a click on the
+            # page first, so Detour is the active app (after the Finder step
+            # Finder is, and the enter would only come when Detour activates).
+            drag(page_point, page_point, pid, pid)
+            time.sleep(0.5)
+            asn = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()
+            front = subprocess.run(["lsappinfo", "info", "-only", "name", asn], capture_output=True, text=True).stdout.strip()
+            note("autohide: before the hover", f"front app {front}; hit at the edge {json.dumps(top_at(edge))}")
+            for x in (wx + ww * 0.3, wx + 80, wx + 40, wx + 20, wx + 10, edge[0]):
+                move(x, edge[1])
+                time.sleep(0.08)
+            # Then onto the sidebar as it slides in, as a hand would: a pointer
+            # left resting in the strip loses the sidebar again (TASK-420).
+            # Small moves inside it every 0.2 s for 3 s, the state sampled at
+            # each: a timeline, since a reveal that is lost again lasts ~1 s.
+            timeline, t0 = [], time.time()
+            xs = [wx + 30, wx + 60, wx + 90, wx + 70]
+            for i in range(15):
+                move(xs[i % len(xs)], edge[1])
+                time.sleep(0.2)
+                st, _ = sidebar()
+                timeline.append((round(time.time() - t0, 2), st["openedByHover"], st["sidebarCollapsed"],
+                                 st["hidePending"], st["heldOpen"], st["downloadButtonScreenRect"][0]))
+            note("autohide: timeline (t, openedByHover, collapsed, hidePending, heldOpen, button x)", json.dumps(timeline))
             w, _ = sidebar()
+            if not (w["openedByHover"] and not w["sidebarCollapsed"]):
+                # The posted moves gave no enter: reveal through the probe, which
+                # calls what the tracking area calls, with the pointer resting
+                # where the sidebar comes in.
+                note("autohide: the pointer walk did not reveal; revealing through the probe",
+                     "sidebarHoverZoneEntered(.edge)")
+                open(probe + ".reveal", "w").close()
+                locked.wait_for(lambda: (lambda st: st["openedByHover"] and not st["sidebarCollapsed"])(sidebar()[0]),
+                                3, step=0.2)
+                time.sleep(0.4)
+                w, _ = sidebar()
             effect("autohide: revealed by the edge hover", w["openedByHover"] and not w["sidebarCollapsed"],
                    json.dumps(w))
             pop = open_popover()
@@ -395,6 +442,15 @@ def main():
             os.remove(plist)
         for path in glob.glob(os.path.expanduser("~/Downloads/detour-task418-*")):
             os.remove(path)
+        # Close the Finder window first: with its folder gone it stays on
+        # screen as the parent ("T"), and the next run's folder then opens
+        # as a tab in it, where the window lookup cannot see it.
+        name = os.path.basename(finder_dir)
+        subprocess.run(["osascript", "-e", "\n".join([
+            'tell application "Finder"',
+            f'repeat while (count of (every Finder window whose name is "{name}")) > 0',
+            f'close (first Finder window whose name is "{name}")',
+            'end repeat', 'end tell'])], capture_output=True)
         shutil.rmtree(finder_dir, ignore_errors=True)
         with open(os.path.join(out_dir, "summary.txt"), "w") as f:
             for name, ok, detail in results:

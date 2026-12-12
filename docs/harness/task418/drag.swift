@@ -18,6 +18,10 @@
 import AppKit
 import CoreGraphics
 
+// A window-server connection, which NSWindow.windowNumber(at:) needs (it
+// answers 0 without one).
+_ = NSApplication.shared
+
 let a = CommandLine.arguments
 // `drag move x y`: only moves the pointer there (no button), Cocoa coordinates.
 let dryRun = ProcessInfo.processInfo.environment["TASK418_DRY_RUN"] == "1"
@@ -41,20 +45,19 @@ let mainHeight = NSScreen.screens[0].frame.height
 /// Cocoa (bottom-left) to CG global (top-left).
 func cg(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: mainHeight - y) }
 
-/// The frontmost on-screen window at `point` (CG coordinates), menu bar and
-/// overlays above the normal levels excluded.
+/// The window a click at `point` (CG coordinates) would reach, as the window
+/// server hit-tests it (`NSWindow.windowNumber(at:)`), not the frontmost
+/// window whose bounds contain the point: on macOS 26 the Dock's window spans
+/// the whole display at the Dock level but takes clicks only where the Dock
+/// is drawn, and a bounds test called every point "over the Dock"
+/// (2026-12-12). Windows above the normal levels (menu bar, overlays) are
+/// still refused by the caller's pid/owner checks.
 func windowAt(_ point: CGPoint) -> (pid: Int32, owner: String, name: String, number: Int)? {
-    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] else { return nil }
-    for info in list {
-        guard let layer = info[kCGWindowLayer as String] as? Int, layer < 25,
-              let alpha = info[kCGWindowAlpha as String] as? Double, alpha > 0,
-              let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-              let bounds = CGRect(dictionaryRepresentation: boundsDict), bounds.contains(point) else { continue }
-        return (info[kCGWindowOwnerPID as String] as? Int32 ?? -1, info[kCGWindowOwnerName as String] as? String ?? "",
-                info[kCGWindowName as String] as? String ?? "", info[kCGWindowNumber as String] as? Int ?? -1)
-    }
-    return nil
+    let number = NSWindow.windowNumber(at: NSPoint(x: point.x, y: mainHeight - point.y), belowWindowWithWindowNumber: 0)
+    guard number > 0, let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(number))
+            as? [[String: Any]], let info = list.first else { return nil }
+    return (info[kCGWindowOwnerPID as String] as? Int32 ?? -1, info[kCGWindowOwnerName as String] as? String ?? "",
+            info[kCGWindowName as String] as? String ?? "", info[kCGWindowNumber as String] as? Int ?? -1)
 }
 
 func matchesDrop(_ w: (pid: Int32, owner: String, name: String, number: Int)?) -> Bool {

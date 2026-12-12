@@ -10,7 +10,7 @@ loopback fixtures and, for the real drags, HID-posted events.
 | `appdelegate-hook.patch` | The one line that starts it |
 | `fixture_server.py` | Loopback server: attachments (`detour-task418-*`) and `upload.html` (file input + drop zone that report what they got) |
 | `locked-checks.py` | Everything that works with the screen locked (rows, icons, empty saved path, Private window, dark appearance name) |
-| `DropReceiver.swift`, `drag.swift`, `winlist.swift` | A throwaway drop target app, a hit-checked HID drag driver, a window lister |
+| `DropReceiver.swift`, `drag.swift`, `winlist.swift` | A throwaway drop target app, a hit-checked HID drag driver, a window lister (`winlist hit x y`: the window a click there would reach) |
 | `drag-checks.py` | The real drags (receiver app, Finder, the page's drop zone and file input, auto-hide sidebar) and light/dark captures. **Screen unlocked only.** |
 
 ## Runbook
@@ -45,9 +45,19 @@ cat $S/drag/summary.txt; open $S/drag/popover-light.png $S/drag/popover-dark.png
 rm Detour/App/Task418Probe.swift && git checkout -- Detour/App/AppDelegate.swift && xcodegen generate
 ```
 
+Hit checks use the window server's own hit test
+(`NSWindow.windowNumber(at:)`), not window bounds: the Dock's window spans
+the whole display, and a stuck `screencaptureui` can too (quit it if `drag`
+reports "Screenshot" under every point). The Finder folder is made in the
+home directory: in a temp folder under `/private/var/folders` Finder asks
+for an administrator password and the drop waits on it. Posted pointer moves
+do not produce the sidebar edge strip's enter, so the autohide step reveals
+the sidebar through the probe (`<probe>.reveal`, which calls
+`sidebarHoverZoneEntered(.edge)`) when its pointer walk did not, and says so.
+
 Both scripts clean up after themselves: the data directory, its WebKit
-stores and defaults keys, `~/Downloads/detour-task418-*`, the Finder temp
-folder. `drag` refuses to press unless the press point is over Detour's
+stores and defaults keys, `~/Downloads/detour-task418-*`, the Finder folder and
+its window. `drag` refuses to press unless the press point is over Detour's
 window and the release point over the named target (and anything left of
 x = 62, the Dock); if the target is gone at release time it cancels by
 releasing back on the icon.
