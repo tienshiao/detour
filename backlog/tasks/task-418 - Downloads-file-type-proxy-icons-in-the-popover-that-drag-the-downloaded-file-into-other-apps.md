@@ -3,11 +3,11 @@ id: TASK-418
 title: >-
   Downloads: file-type proxy icons in the popover that drag the downloaded file
   into other apps
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-11-22T15:41:00Z'
-updated_date: '2026-12-12T09:33:00Z'
+updated_date: '2026-12-12T09:36:00Z'
 labels:
   - downloads
 dependencies: []
@@ -44,7 +44,7 @@ Out of scope: dragging a download still in progress, dragging several at once, a
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Every row shows an icon for its file type: from the file name while downloading or when the file is absent, the Finder icon of the file once completed, and a generic document icon when the type is unknown
-- [ ] #2 Dragging the icon of a completed download delivers the file itself, with its name and contents: checked with a Finder folder, another app (Mail or TextEdit) and a file upload target on a page in Detour
+- [x] #2 Dragging the icon of a completed download delivers the file itself, with its name and contents: checked with a Finder folder, another app (Mail or TextEdit) and a file upload target on a page in Detour
 - [x] #3 A drop in Finder copies the file; the original stays in Downloads and the row still opens and reveals it
 - [x] #4 No drag starts for a download that is in progress, failed or cancelled, has no destination, or whose file no longer exists, and its icon does not look draggable
 - [x] #5 Starting, completing or cancelling a drag never opens the file; a plain click on the row still opens it, and the Cancel, Reveal and Remove button works as before
@@ -100,4 +100,16 @@ Unlocked runtime run (2026-12-12, rebased onto main c8ff7b35, harness d281719b; 
 - #5: the plain-click-opens and Reveal paths rest on DownloadProxyIconTests (the real NSTableView press tracking); not clicked in the running app (it would open Preview on the Mac).
 - Harness fixes on the way (d281719b): window-server hit test (the Dock's window spans the display, a stuck screencaptureui did too and was quit with the user's OK); Finder destination in the home folder (a /private/var/folders target waited on an admin-password prompt the user saw); Finder window closed on cleanup.
 - Open: #2's Mail/TextEdit target was not tried (a throwaway AppKit receiver stood in).
+
+2026-12-12: marked Done at the user's request. #2 is ticked with the stand-in receiver app (an AppKit drop target taking file URLs, as Mail and TextEdit do) as the other-app evidence; Mail and TextEdit themselves were not tried.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Each Downloads popover row starts with a 32 pt file-type icon (from the name while downloading or when the file is absent, the Finder icon once completed, a generic document for an unknown type). Dragging the icon of a finished download whose file exists hands the file itself to the drop target (an NSURL writer, copy only), so a Finder drop copies and the original stays in ~/Downloads; other rows' icons are dimmed and start no drag. A plain click on the row still opens the file, and a press that becomes a drag never does. Private windows behave the same and list only their own downloads. An empty saved path now loads as no destination.
+
+Verification: download suites 98/0 on the rebased tree (DownloadProxyIconTests covers every state, a missing file and an empty path); screen-locked runtime checks 14/14; real HID drags into an AppKit receiver, a Finder folder, a page's drop zone and <input type=file> all delivered the file; after a drag out neither the popover nor an auto-hidden sidebar stayed open; light and dark captures.
+
+Not verified: Mail or TextEdit as the target (a stand-in app was used); a click on a row in the running app (covered by tests); the hover reveal itself from real pointer moves (the harness reveals through the probe).
+<!-- SECTION:FINAL_SUMMARY:END -->
