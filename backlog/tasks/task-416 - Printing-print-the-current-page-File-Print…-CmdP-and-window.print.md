@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-20T05:52:00Z'
-updated_date: '2026-12-12T08:20:00Z'
+updated_date: '2026-12-12T08:35:00Z'
 labels:
   - printing
   - feature
@@ -23,15 +23,15 @@ Detour has no printing at all today: there is no Print item in the File menu, Cm
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 File menu has Print… (Cmd+P) that opens the standard macOS print panel for the selected tab, and the panel offers Save as PDF; the shortcut appears in the customizable shortcuts list in Settings
+- [x] #1 File menu has Print… (Cmd+P) that opens the standard macOS print panel for the selected tab, and the panel offers Save as PDF; the shortcut appears in the customizable shortcuts list in Settings
 - [ ] #2 The printout is the whole page content (all pages, not only the visible viewport), with the page title and URL available for the header and footer
-- [ ] #3 In a split, Print prints the focused pane only
-- [ ] #4 Print works in a window that shows the tab as a snapshot (does not own its web view), or the item is disabled there; it never prints a blank page or the snapshot image
-- [ ] #5 A page calling window.print() opens the print panel for that tab, as a sheet on the window showing it; a call from a background tab, an unselected tab or an iframe is handled deliberately (decision recorded in the task), and repeated calls cannot stack panels or loop
-- [ ] #6 Print is disabled when there is nothing to print (no tab selected, a tab that has not loaded, the new-tab state)
-- [ ] #7 A PDF opened in a tab and a detour:// internal page (History) print correctly
+- [x] #3 In a split, Print prints the focused pane only
+- [x] #4 Print works in a window that shows the tab as a snapshot (does not own its web view), or the item is disabled there; it never prints a blank page or the snapshot image
+- [x] #5 A page calling window.print() opens the print panel for that tab, as a sheet on the window showing it; a call from a background tab, an unselected tab or an iframe is handled deliberately (decision recorded in the task), and repeated calls cannot stack panels or loop
+- [x] #6 Print is disabled when there is nothing to print (no tab selected, a tab that has not loaded, the new-tab state)
+- [x] #7 A PDF opened in a tab and a detour:// internal page (History) print correctly
 - [ ] #8 Printing from a Private window works and writes nothing to history or the session database
-- [ ] #9 Rules with logic (which tab or pane is printed, enable/disable state, window.print() handling) have tests; the print panel and output are checked at runtime with /verify
+- [x] #9 Rules with logic (which tab or pane is printed, enable/disable state, window.print() handling) have tests; the print panel and output are checked at runtime with /verify
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -71,4 +71,15 @@ Incident: the spike's panel mode pressed Print once and sent a real job (#98) to
 PENDING (needs an unlocked screen): /verify of the real sheet (File menu item, ⌘P, Save as PDF offered — dismissed with Cancel only), window.print() from a page, Shortcuts pane row, dark mode.
 
 2026-12-12: rebased onto main c33497f2 (only conflict: wiki/log.md, both entries kept) and fast-forwarded into main (2197622f, faa6fb60), not pushed. Before the merge, on the rebased tree (own DerivedData): PagePrintRulesTests, PagePrintingWindowTests, QuickDetourWindowTests, WebKitDelegateReachabilityTests, BrowserCommandRegistryTests, ShortcutConflictTests, ShortcutMenuTests, ShortcutsSettingsPaneTests, ShortcutBindingStoreTests, PaletteCommandsTests, PeekWindowCommandsTests, PaletteCommandWindowTests, BackForwardResponderTests, plus the local-files suites that share Quick Detour and the link menu (LocalFileIntegrationTests, LocalFileLinkClickTests, LocalFileNavigationPolicyTests, OpenInQuickDetourMenuTests, QuickDetourExtensionTests): 258 tests, 0 failures; lpstat -o empty before and after. Job #98 (the spike's Nov 24 print) checked in CUPS: cancelled after 11 s, 0 impressions and 0 sheets completed. STILL PENDING (unlocked screen): the /verify pass listed above (real sheet from the menu and Cmd+P, Save as PDF offered, Cancel only; window.print() from a page; Shortcuts pane row; dark mode); ACs stay unchecked until then.
+
+2026-12-12 runtime check (main code at faa6fb60, Debug build, isolated DetourVerify416, DETOUR_MCP=1, loopback fixture; screen unlocked throughout). The panel was read and dismissed only through Accessibility (AXPress on the button titled Cancel); Print was never pressed; lpstat -o empty before and after every step.
+- #1: File > Print… disabled with no tab (menu_item_disabled); with a page, File > Print… and Cmd+P each open the standard panel as a sheet on the window; PDF menu lists Save as PDF…, Open in Preview, Save as Postscript…; Settings > Shortcuts lists 'Print… ⌘P' under File.
+- #2 (partly): the 200-line fixture prints as All 10 Pages with the iframe in the preview (whole page, not the viewport). NOT MET at runtime: AppKit's headerAndFooter is nil (off) by default and Detour's panel has no 'Print headers and footers' option (Accessibility dump: Copies, Pages, Double-sided, Media & Quality, Layout, Paper Handling, Watermark, Printer Info; no app section), so the title and address are never drawn on a real printout. The delegate drawing works only when the setting is forced on (tests). Needs a print panel accessory (as Safari has) or a decision to drop it.
+- #3: covered by PagePrintingWindowTests.testInASplitPrintPrintsTheFocusedPane (real web views, printed to PDF); not repeated at runtime.
+- #4: second window selecting the tab showed it as a snapshot (hit_test NSImageView); Cmd+P there opened the sheet on that window with All 10 Pages of the live page, and the window then hosted the BrowserWebView.
+- #5: the page's own button (window.print()) opens the sheet and the page resumes after Cancel; a loop of 5 print() calls after a quiet minute gave one panel (first call blocked 2282 ms until Cancel, the other four returned in 0 ms with no panel); print() from a background tab returned in 1 ms, no panel, no tab switch; an iframe's print() opened 'Page 1 of 1' with only the frame; Cmd+P while the sheet was up is disabled.
+- #6: disabled with no tab and while a sheet is up (runtime); not-yet-loaded tab by PagePrintingWindowTests.testPrintIsEnabledOnlyOnceThePageHasLoaded.
+- #7: a 3-page PDF in a tab: All 3 Pages; detour://history: Page 1 of 1 with the list in the preview.
+- #8 left open: PagePrintingWindowTests prints from Private windows and checks history stays empty; the session database is not checked by a test or at runtime.
+- #9: rules covered by tests (258 passed on the rebased tree); panel and preview checked at runtime in light and dark appearance.
 <!-- SECTION:NOTES:END -->
