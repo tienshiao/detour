@@ -38,10 +38,16 @@ sheet on the window. The panel's PDF menu saves a PDF. What is printed:
 - in a Quick Detour or quarantine window, its page.
 
 The printout is the whole page, every page of it, not the visible part.
-With the panel's "Print headers and footers" on, the page title is at the
-top left and its address at the bottom left; AppKit adds the date (top
-right) and "Page n of m" (bottom right). Save as PDF proposes the page title
-as the file name.
+With "headers and footers" on, the page title is at the top left and its
+address at the bottom left; AppKit adds the date (top right) and "Page n of
+m" (bottom right). **That option cannot be turned on yet:** AppKit's
+`headerAndFooter` print setting is off by default, and the panel Detour
+shows has no checkbox for it (the 2026-12-12 runtime check read the whole
+sheet through Accessibility: Copies, Pages, Double-sided, Media & Quality,
+Layout, Paper Handling, Watermark, Printer Info, and no section of the
+app's own). Safari adds that checkbox itself with a print panel accessory;
+Detour has none, so real printouts carry no title or address (TASK-416 #2).
+Save as PDF proposes the page title as the file name.
 
 Print is disabled when there is nothing to print: no tab selected, a tab
 that has not committed a page yet (still loading its first page, or failed
@@ -176,9 +182,13 @@ page number sit at the paper's corners, outside those rects.
 - `WebKitDelegateReachabilityTests.testEveryPageWindowTakesThePrintCallbacks`,
   `BrowserCommandRegistryTests` (the shipped command IDs).
 
-Not covered by tests: the real panel and sheet (runtime check), the
-appearance of the header and footer on paper, and moving the web view during
-a shown panel inside the app.
+Not covered by tests: the real panel and sheet, the appearance of the
+header and footer on paper, and moving the web view during a shown panel
+inside the app. The panel and sheet were checked at runtime on 2026-12-12
+(menu and ⌘P, Save as PDF offered, `window.print()` from a page, a loop, a
+background tab and an iframe, a snapshot window, a PDF tab, History, the
+Shortcuts row, dark mode); the panel was dismissed only through
+Accessibility, pressing the button titled Cancel.
 
 # Related
 

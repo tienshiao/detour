@@ -1,5 +1,8 @@
 # Wiki Update Log
 
+## 2026-12-12
+* **Update**: TASK-416 — [Printing](features/printing.md): the runtime check found that "headers and footers" cannot be turned on (off by default in AppKit, no checkbox in Detour's panel; Safari adds one with an accessory), so real printouts carry no title or address; the page no longer says the panel has that option. Runtime coverage recorded.
+
 ## 2026-12-04
 * **Update**: TASK-423 — [Local files (file://)](features/local-files.md), [Quick Detour entry points](features/quick-detour-entry-points.md): Opt-Cmd-click and Open Link in Quick Detour take a file page's file links into a Quick Detour (`opensLinkInQuickDetour` accepts file); the http/https rule predated file support.
 * **Update**: TASK-422 — [Local files (file://)](features/local-files.md): a file page's modifier clicks on file links take the web branches (Peek, split, background tab; Opt-Cmd is Cmd) through the trusted load; gap removed; tests use AutomationInput's trusted clicks since synthetic MouseEvents carry no modifiers.
