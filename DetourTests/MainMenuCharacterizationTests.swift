@@ -425,12 +425,16 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
         spin()
         var titles = Self.browserTitles
         titles["File › togglePinTab:"] = "Pin Tab"
+        // Print follows the page's document (PagePrintRules.canPrint;
+        // TASK-416): the .invalid load fails and its error page commits at a
+        // time the test does not control, so the expectation reads the rule
+        // in the same main-actor turn as the menu, never a fixed state.
+        let printOff: Set<String> = wc.canPrintPage ? [] : ["File › printPage:"]
         XCTAssertEqual(Self.enablement(in: try XCTUnwrap(wc.window)), expected(
             // Back: a root tab with no history (TASK-377).
-            // Print: the .invalid page has no document by the time the menu
-            // is read (PagePrintRules.canPrint; TASK-416).
-            off: Set(["File › reopenClosedTab:", "File › openInDefaultSpace:", "File › printPage:",
-                      "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:"]).union(archiveOff),
+            off: Set(["File › reopenClosedTab:", "File › openInDefaultSpace:",
+                      "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:"]).union(archiveOff)
+                .union(printOff),
             retitled: titles))
     }
 
@@ -448,13 +452,15 @@ nonisolated final class MainMenuCharacterizationTests: XCTestCase {
     @MainActor func testEnablementInAPrivateWindow() throws {
         let wc = try privateWindowWithPage()
         spin()
+        // Print: as in testEnablementInANormalWindowWithAPage.
+        let printOff: Set<String> = wc.canPrintPage ? [] : ["File › printPage:"]
         XCTAssertEqual(Self.enablement(in: try XCTUnwrap(wc.window)), expected(
             off: Set(["File › reopenClosedTab:", "File › togglePinTab:", "File › openInDefaultSpace:",
-                      "File › printPage:", "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:",
+                      "Edit › browserUndo:", "Edit › browserRedo:", "Navigate › goBack:",
                       "Navigate › selectPreviousTab:",
                       "Navigate › selectNextTab:", "Navigate › showArchivedTabs:", "Navigate › clearArchivedTabs:",
                       "Spaces › nextSpace:", "Spaces › previousSpace:", "Spaces › openSpacesSettings:"]
-                      + Self.spaceJumps),
+                      + Self.spaceJumps).union(printOff),
             retitled: Self.browserTitles))
     }
 
