@@ -1,7 +1,7 @@
 ---
 type: Feature
 title: Printing
-description: "File › Print… (⌘P) and a page's own window.print() (TASK-416): which page is printed (the Peek in front, else the focused pane), when Print is enabled, what window.print() gets in a background tab, an iframe or a loop (nothing, the frame, a back-off), the sheet and the once-only WebKit handler, the title and address in the header and footer, and the WebKit/AppKit behaviour measured on macOS 26 that shaped it (run() never returns, didRun arrives off the main thread, a shown panel ignores a save-to-file disposition)."
+description: "File › Print… (⌘P) and a page's own window.print() (TASK-416): which page is printed (the Peek in front, else the focused pane), when Print is enabled, what window.print() gets in a background tab, an iframe or a loop (nothing, the frame, a back-off), the sheet and the once-only WebKit handler, the panel's own 'Print headers and footers' section (off in AppKit with no stock control; who draws the title, date, address and page number), and the WebKit/AppKit behaviour measured on macOS 26 that shaped it (run() never returns, didRun arrives off the main thread, a shown panel ignores a save-to-file disposition)."
 resource: ../../Detour/Browser/Printing/PagePrinter.swift
 tags: [printing, webkit, menus, commands]
 status: stable
@@ -10,6 +10,9 @@ sources:
   - id: printer
     resource: ../../Detour/Browser/Printing/PagePrinter.swift
     title: PagePrinter.swift (the operation, the sheet runner, header and footer, ScriptPrint, OnceCallback)
+  - id: accessory
+    resource: ../../Detour/Browser/Printing/PrintOptionsAccessory.swift
+    title: PrintOptionsAccessory.swift (the panel's "Print headers and footers" section)
   - id: rules
     resource: ../../Detour/Browser/Printing/PagePrintRules.swift
     title: PagePrintRules.swift (target, enablement, window.print() decision, ScriptPrintThrottle)
@@ -38,16 +41,16 @@ sheet on the window. The panel's PDF menu saves a PDF. What is printed:
 - in a Quick Detour or quarantine window, its page.
 
 The printout is the whole page, every page of it, not the visible part.
-With "headers and footers" on, the page title is at the top left and its
-address at the bottom left; AppKit adds the date (top right) and "Page n of
-m" (bottom right). **That option cannot be turned on yet:** AppKit's
-`headerAndFooter` print setting is off by default, and the panel Detour
-shows has no checkbox for it (the 2026-12-12 runtime check read the whole
-sheet through Accessibility: Copies, Pages, Double-sided, Media & Quality,
-Layout, Paper Handling, Watermark, Printer Info, and no section of the
-app's own). Safari adds that checkbox itself with a print panel accessory;
-Detour has none, so real printouts carry no title or address (TASK-416 #2).
-Save as PDF proposes the page title as the file name.
+The panel has a **Detour** section with one option, **Print headers and
+footers**, on until someone turns it off and then remembered (defaults key
+`PrintHeadersAndFooters`, in the data directory's defaults). With it on, a
+page shows its title at the top left and the date at the top right (both
+AppKit's), its address at the bottom left (Detour's) and "Page n of m" at the
+bottom right (AppKit's); the panel's preview follows the checkbox. Save as
+PDF proposes the page title as the file name. The title is used as it is,
+"/" and ":" included, because the same job title is what AppKit prints in the
+header; an earlier clean-up for file names ("10:30" to "10-30") showed up on
+paper.
 
 Print is disabled when there is nothing to print: no tab selected, a tab
 that has not committed a page yet (still loading its first page, or failed
@@ -129,14 +132,38 @@ unresponsive web process (TASK-176).
 
 ## Header and footer
 
-The title and address reach a printout only through the UI delegate's
-private `_webViewHeaderHeight:`, `_webViewFooterHeight:`,
-`_webView:drawHeaderInRect:forPageWithTitle:URL:` and the footer twin. WebKit
-asks for the heights when the operation is made, before the panel's options
-exist, and adds them to the margins, so both are a constant 14 pt; the draw
-methods draw only while `NSPrintOperation.current`'s "headers and footers"
-option is on, in black whatever the app's appearance. AppKit's own date and
-page number sit at the paper's corners, outside those rects.
+AppKit's `headerAndFooter` print setting is **off by default** and the stock
+print panel has **no control** for it (read through Accessibility on
+2026-12-12: Copies, Pages, Double-sided, Media & Quality, Layout, Paper
+Handling, Watermark, Printer Info). Until `PrintOptionsAccessory` existed,
+the title and address never reached paper; the tests passed only because
+their presenter forced the setting on. Safari has the same checkbox for the
+same reason.
+
+- **The section.** `PagePrinter.operation(for:)` sets `headerAndFooter`
+  from the remembered choice and adds a `PrintOptionsAccessory` to the
+  operation's `printPanel`. The panel hands the accessory the operation's
+  `NSPrintInfo` as `representedObject`; the checkbox writes that object's
+  setting. `keyPathsForValuesAffectingPreview` returns
+  `printsHeadersAndFooters`, so the preview redraws on a click, and
+  `localizedSummaryItems` ("Headers and Footers: On/Off") follows the same
+  key path.
+- **Sizing.** The panel sizes the section's rounded group from the
+  accessory view's **frame**, not its constraints, and does not stretch it
+  to the column: a view left at a zero frame got a group a few points tall
+  with the checkbox spilling over its edge. `loadView` sets the frame to the
+  constraints' `fittingSize`; the group is as wide as the checkbox, not the
+  column (`autoresizingMask` changed nothing).
+- **Who draws what.** With the setting on, **AppKit draws the job title
+  (top left), the date (top right) and "Page n of m" (bottom right)** by
+  itself. The address comes only from the UI delegate's private
+  `_webViewFooterHeight:` and `_webView:drawFooterInRect:forPageWithTitle:URL:`;
+  WebKit asks for the height when the operation is made, before the panel's
+  options exist, and adds it to the bottom margin, so it is a constant 14 pt,
+  and the draw method draws only while `NSPrintOperation.current`'s setting
+  is on, in black whatever the app's appearance. Detour used to draw the
+  title in WebKit's header too, and the PDF then carried it twice; there is
+  no header of Detour's own.
 
 # Edge cases
 
@@ -159,6 +186,10 @@ page number sit at the paper's corners, outside those rects.
   panel is not shown; a main-actor delegate traps there. `SheetRunner` is
   nonisolated and hands the result to the main actor.
 - Printing to a file without a panel works with the screen locked.
+- **Save as PDF and a title with "/" or ":"** (2026-12-12): the save sheet
+  proposes "Meeting at 10/30 / Notes" for the job title "Meeting at 10:30 /
+  Notes" (a colon's usual Finder display) and puts the unchanged title in
+  the PDF's Title field. No clean-up is needed for the file name.
 - A **shown** print panel ignores a save-to-file `jobDisposition` and prints
   to the default printer when its Print button is pressed. Tests and runtime
   checks use the panel-less path, and dismiss a shown panel with Cancel.
@@ -171,13 +202,21 @@ page number sit at the paper's corners, outside those rects.
 - `PagePrintingWindowTests` (real browser window, printed to PDF files
   without a panel): enabled only once a page committed; whole page with
   title and address and the title as job name, in a Private window with no
-  history; disabled under a sheet; a split prints the focused pane; a Peek
+  history, the title exactly once and the address once; with headers and
+  footers turned off, neither; disabled under a sheet; a split prints the focused pane; a Peek
   prints the Peek; a PDF in a tab prints all its pages; the History page
   prints; `window.print()` opens one panel and the page waits for it; an
   unselected tab's call does nothing and switches nothing; with a Peek up the
   page behind cannot open a panel; repeated calls are throttled while ⌘P is
   not; an iframe prints its frame; closing the window under the panel and a
   dropped completion both release the page.
+- `PrintOptionsAccessoryTests`: on by default and remembered in injected
+  defaults; the checkbox reads and writes the panel's print info and resyncs
+  on a new one; the view's frame holds the checkbox; the preview and summary
+  key paths notify on a click; an operation for a loaded page carries the
+  choice and the section, and the shared print info is not changed. (An
+  operation for a web view that never loaded a page comes back without
+  either; Print is disabled there.)
 - `QuickDetourWindowTests.testPrintAndWindowPrintReachItsPage`.
 - `WebKitDelegateReachabilityTests.testEveryPageWindowTakesThePrintCallbacks`,
   `BrowserCommandRegistryTests` (the shipped command IDs).
@@ -188,7 +227,11 @@ inside the app. The panel and sheet were checked at runtime on 2026-12-12
 (menu and ⌘P, Save as PDF offered, `window.print()` from a page, a loop, a
 background tab and an iframe, a snapshot window, a PDF tab, History, the
 Shortcuts row, dark mode); the panel was dismissed only through
-Accessibility, pressing the button titled Cancel.
+Accessibility, pressing the button titled Cancel. The Detour section was
+checked the same way: on by default, the preview gaining and losing the
+header and footer as the checkbox (pressed through Accessibility) changed,
+the choice kept across a relaunch, the group holding the checkbox in light
+and dark.
 
 # Related
 

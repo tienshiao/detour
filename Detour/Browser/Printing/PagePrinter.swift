@@ -13,8 +13,11 @@ import WebKit
 ///   synchronous call: the page's script waits until the handler runs, and a
 ///   handler that is released without being called raises an exception
 ///   (a crash). `ScriptPrint` calls it exactly once.
-/// - The page title and address in the printout come only from the UI
-///   delegate's private header and footer methods.
+/// - With AppKit's `headerAndFooter` setting on, AppKit draws the job title
+///   and the date at the top of each page and "Page n of m" at the bottom;
+///   the page address comes only from the UI delegate's private footer
+///   methods. The stock panel has no control for the setting:
+///   `PrintOptionsAccessory` adds one.
 enum PagePrinter {
 
     /// Runs `operation` for `window` and calls back once it has ended,
@@ -42,6 +45,9 @@ enum PagePrinter {
     /// is given, through WebKit's private frame variant when it has it.
     static func operation(for webView: WKWebView, frame: AnyObject? = nil) -> NSPrintOperation {
         let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
+        // Off in AppKit by default; the panel's own section turns it on or off.
+        info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] =
+            PrintOptionsAccessory.printsHeadersAndFootersPreference
         var operation: NSPrintOperation?
         let frameSelector = NSSelectorFromString("_printOperationWithPrintInfo:forFrame:")
         if let frame, webView.responds(to: frameSelector) {
@@ -51,17 +57,22 @@ enum PagePrinter {
         // The printing view starts with a zero frame; give it the page's.
         result.view?.frame = webView.bounds
         result.jobTitle = jobTitle(title: webView.title, url: webView.url)
+        result.printPanel.addAccessoryController(PrintOptionsAccessory())
         return result
     }
 
-    /// The job's name: what the panel shows and Save as PDF proposes as the
-    /// file name. The page's title, else its host.
+    /// The job's name: what the panel shows, what AppKit prints at the top
+    /// of each page with headers and footers on, and what Save as PDF
+    /// proposes as the file name. The page's title as it is, else its host.
+    /// Not cleaned up for a file name: the header would print the cleaned-up
+    /// text, and Save as PDF needs none (measured 2026-12-12: "10:30 / Notes"
+    /// is proposed as the Finder name "10/30 / Notes", a colon's usual display,
+    /// with the real title in the PDF's Title field).
     static func jobTitle(title: String?, url: URL?) -> String {
         let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let fallback = url.map { $0.isFileURL ? $0.lastPathComponent : ($0.host() ?? "") } ?? ""
         let name = !trimmed.isEmpty ? trimmed : fallback
-        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        return safe.isEmpty ? "Untitled" : safe
+        return name.isEmpty ? "Untitled" : name
     }
 
     /// File › Print: the print panel for `webView`'s page, on `window`.
@@ -113,22 +124,18 @@ enum PagePrinter {
 
     // MARK: - Header and footer
 
-    /// The height WebKit reserves for the header and for the footer, inside
-    /// the page margins. Constant, as WebKit sizes the margins from it before
-    /// the panel's options are known.
-    static let headerFooterHeight: CGFloat = 14
+    /// The height WebKit reserves for the footer, inside the page margins.
+    /// Constant, as WebKit sizes the margins from it before the panel's
+    /// options are known. No header is reserved: AppKit's own header (job
+    /// title and date) is drawn outside the margins, and a title of ours
+    /// printed it a second time.
+    static let footerHeight: CGFloat = 14
 
-    /// Whether the panel's "Print headers and footers" is on for the
-    /// operation being drawn.
+    /// Whether "Print headers and footers" (`PrintOptionsAccessory`) is on
+    /// for the operation being drawn.
     private static var headersAndFootersOn: Bool {
         guard let info = NSPrintOperation.current?.printInfo else { return false }
         return (info.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] as? Bool) ?? false
-    }
-
-    /// The page title, at the top left. AppKit draws the date at the top right.
-    static func drawHeader(title: String, in rect: CGRect) {
-        guard headersAndFootersOn else { return }
-        draw(title, in: rect, truncation: .byTruncatingTail)
     }
 
     /// The page address, at the bottom left. AppKit draws "Page n of m" at the

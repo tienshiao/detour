@@ -20,6 +20,8 @@ nonisolated final class PagePrintingWindowTests: XCTestCase {
     private var heldCompletions: [PagePrinter.Completion] = []
     private var dropCompletions = false
     private var clock: TimeInterval = 1000
+    private var savedDefaults: UserDefaults?
+    private var defaultsSuite = ""
 
     @MainActor override func setUp() async throws {
         try await super.setUp()
@@ -28,6 +30,10 @@ nonisolated final class PagePrintingWindowTests: XCTestCase {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         savedPresenter = PagePrinter.presenter
         savedNow = PagePrinter.now
+        // The print options' remembered choice, in a suite of this test's own.
+        savedDefaults = PrintOptionsAccessory.defaults
+        defaultsSuite = "PagePrintingWindowTests-\(UUID().uuidString)"
+        PrintOptionsAccessory.defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuite))
         PagePrinter.scriptThrottle = ScriptPrintThrottle()
         PagePrinter.now = { [unowned self] in clock }
         PagePrinter.presenter = { [unowned self] operation, window, completion in
@@ -39,7 +45,6 @@ nonisolated final class PagePrintingWindowTests: XCTestCase {
             let file = outputDirectory.appendingPathComponent("\(printed.count).pdf")
             operation.printInfo.jobDisposition = .save
             operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = file
-            operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.headerAndFooter] = true
             printed.append((operation.jobTitle ?? "", file))
             PagePrinter.run(operation, in: window, showsPanel: false, completion: completion)
         }
@@ -48,6 +53,8 @@ nonisolated final class PagePrintingWindowTests: XCTestCase {
     @MainActor override func tearDown() async throws {
         if let savedPresenter { PagePrinter.presenter = savedPresenter }
         if let savedNow { PagePrinter.now = savedNow }
+        if let savedDefaults { PrintOptionsAccessory.defaults = savedDefaults }
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         PagePrinter.scriptThrottle = ScriptPrintThrottle()
         for completion in heldCompletions { completion(false) }
         heldCompletions.removeAll()
@@ -133,12 +140,51 @@ nonisolated final class PagePrintingWindowTests: XCTestCase {
         XCTAssertGreaterThan(pages, 3, "every page, not the visible part")
         XCTAssertTrue(text.contains("Whole-FIRST"))
         XCTAssertTrue(text.contains("Whole-LAST"))
-        XCTAssertTrue(text.contains("Whole Title"), "the title in the header")
-        XCTAssertTrue(text.contains("https://print.example/whole/page"), "the address in the footer")
+        let firstPage = try XCTUnwrap(PDFDocument(url: printed[0].file)?.page(at: 0)?.string)
+        XCTAssertEqual(firstPage.components(separatedBy: "Whole Title").count - 1, 1,
+                       "the title once in the header (AppKit's), not again from a header of ours")
+        XCTAssertEqual(firstPage.components(separatedBy: "https://print.example/whole/page").count - 1, 1,
+                       "the address once, in the footer")
         XCTAssertEqual(printed[0].jobTitle, "Whole Title", "Save as PDF proposes the title")
         XCTAssertTrue(wc.isIncognito)
         XCTAssertTrue(HistoryDatabase.shared.visits(spaceIDs: [space.id.uuidString], limit: 10).isEmpty,
                       "printing from a Private window records nothing")
+    }
+
+    /// The header shows the page's own title, "/" and ":" included: AppKit
+    /// prints the job title there, so it must not be cleaned up for a file name.
+    @MainActor func testTheHeaderShowsTheTitleAsItIs() async throws {
+        let (wc, space) = try makeWindow()
+        let tab = addTab(in: wc, space)
+        wc.selectTab(id: tab.id)
+        try await load("<title>Meeting at 10:30 / Notes</title><p>NOTES-BODY</p>", in: tab)
+
+        wc.printPage(nil)
+        try await waitForPrints(1)
+
+        XCTAssertEqual(printed[0].jobTitle, "Meeting at 10:30 / Notes")
+        let firstPage = try XCTUnwrap(PDFDocument(url: printed[0].file)?.page(at: 0)?.string)
+        XCTAssertTrue(firstPage.contains("Meeting at 10:30 / Notes"), "the real title in the header: \(firstPage)")
+        XCTAssertFalse(firstPage.contains("10-30"))
+    }
+
+    /// With "Print headers and footers" turned off in the panel last time,
+    /// the page prints without its title and address.
+    @MainActor func testWithHeadersAndFootersOffThePrintoutHasNoTitleOrAddress() async throws {
+        PrintOptionsAccessory.printsHeadersAndFootersPreference = false
+        let (wc, space) = try makeWindow()
+        let tab = addTab(in: wc, space)
+        wc.selectTab(id: tab.id)
+        try await load(Self.longPage("Bare"), in: tab, url: "https://print.example/bare/page")
+
+        wc.printPage(nil)
+        try await waitForPrints(1)
+
+        let (pages, text) = try pdfText(0)
+        XCTAssertGreaterThan(pages, 3)
+        XCTAssertTrue(text.contains("Bare-FIRST"))
+        XCTAssertFalse(text.contains("Bare Title"), "no title in the header")
+        XCTAssertFalse(text.contains("print.example/bare"), "no address in the footer")
     }
 
     @MainActor func testPrintIsDisabledWhileASheetIsUp() async throws {

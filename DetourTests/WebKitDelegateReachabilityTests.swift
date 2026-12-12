@@ -151,14 +151,13 @@ nonisolated final class WebKitDelegateReachabilityTests: XCTestCase {
         }
     }
 
-    /// `window.print()` and the printout's header and footer reach the UI
+    /// `window.print()` and the printout's address footer reach the UI
     /// delegate only through these private methods (TASK-416); a window
     /// without them leaves the page's print() doing nothing.
     @MainActor func testEveryPageWindowTakesThePrintCallbacks() {
         for cls in [BrowserWindowController.self, QuickDetourWindowController.self] as [NSObject.Type] {
-            for name in ["_webView:printFrame:pdfFirstPageSize:completionHandler:", "_webViewHeaderHeight:",
-                         "_webViewFooterHeight:", "_webView:drawHeaderInRect:forPageWithTitle:URL:",
-                         "_webView:drawFooterInRect:forPageWithTitle:URL:"] {
+            for name in ["_webView:printFrame:pdfFirstPageSize:completionHandler:",
+                         "_webViewFooterHeight:", "_webView:drawFooterInRect:forPageWithTitle:URL:"] {
                 XCTAssertTrue(cls.instancesRespond(to: NSSelectorFromString(name)), "\(cls) misses \(name)")
             }
         }

@@ -98,11 +98,12 @@ nonisolated final class PagePrintRulesTests: XCTestCase {
                        "the same site on another path is the same page")
     }
 
-    @MainActor func testJobTitleIsTheTitleElseTheHostAndHasNoPathSeparators() {
+    @MainActor func testJobTitleIsTheTitleAsItIsElseTheHost() {
         XCTAssertEqual(PagePrinter.jobTitle(title: " Boarding pass ", url: URL(string: "https://air.example/x")),
                        "Boarding pass")
         XCTAssertEqual(PagePrinter.jobTitle(title: "", url: URL(string: "https://air.example/x")), "air.example")
-        XCTAssertEqual(PagePrinter.jobTitle(title: "a/b: c", url: nil), "a-b- c")
+        XCTAssertEqual(PagePrinter.jobTitle(title: "a/b: c", url: nil), "a/b: c",
+                       "kept as it is: AppKit prints it in the header, and Save as PDF copes with / and :")
         XCTAssertEqual(PagePrinter.jobTitle(title: nil, url: nil), "Untitled")
         XCTAssertEqual(PagePrinter.jobTitle(title: nil, url: URL(fileURLWithPath: "/tmp/pass.html")), "pass.html")
         XCTAssertEqual(PagePrinter.jobTitle(title: nil, url: URL(string: "data:text/html,hi")), "Untitled")

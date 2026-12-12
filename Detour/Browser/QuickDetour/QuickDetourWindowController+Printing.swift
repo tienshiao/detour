@@ -32,16 +32,10 @@ extension QuickDetourWindowController {
                            window: window, completionHandler: completionHandler)
     }
 
-    @objc(_webViewHeaderHeight:)
-    func printHeaderHeight(for webView: WKWebView) -> CGFloat { PagePrinter.headerFooterHeight }
-
+    // No header of our own: with headers and footers on, AppKit already
+    // draws the job title (the page title) and the date at the top.
     @objc(_webViewFooterHeight:)
-    func printFooterHeight(for webView: WKWebView) -> CGFloat { PagePrinter.headerFooterHeight }
-
-    @objc(_webView:drawHeaderInRect:forPageWithTitle:URL:)
-    func webView(_ webView: WKWebView, drawPrintHeaderIn rect: CGRect, forPageWithTitle title: String, url: URL?) {
-        PagePrinter.drawHeader(title: title, in: rect)
-    }
+    func printFooterHeight(for webView: WKWebView) -> CGFloat { PagePrinter.footerHeight }
 
     @objc(_webView:drawFooterInRect:forPageWithTitle:URL:)
     func webView(_ webView: WKWebView, drawPrintFooterIn rect: CGRect, forPageWithTitle title: String, url: URL?) {
