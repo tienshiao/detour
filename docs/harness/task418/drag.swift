@@ -69,6 +69,15 @@ func describe(_ w: (pid: Int32, owner: String, name: String, number: Int)?) -> S
 
 let from = cg(fx, fy), to = cg(tx, ty)
 guard fx >= 62, tx >= 62 else { print("REFUSED: a point left of x=62 (the Dock)"); exit(3) }
+if ProcessInfo.processInfo.environment["TASK418_DEBUG"] == "1",
+   let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+    for info in list {
+        guard let d = info[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: d),
+              b.contains(from) else { continue }
+        print("  at press:", info[kCGWindowOwnerName as String] ?? "", "layer", info[kCGWindowLayer as String] ?? "",
+              "alpha", info[kCGWindowAlpha as String] ?? "", b)
+    }
+}
 let atPress = windowAt(from), atDrop = windowAt(to)
 print("press over \(describe(atPress)); release over \(describe(atDrop))")
 guard atPress?.pid == pressPID else { print("REFUSED: the press point is not over pid \(pressPID)"); exit(3) }
