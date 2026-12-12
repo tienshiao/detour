@@ -1,11 +1,11 @@
 ---
 id: TASK-416
 title: 'Printing: print the current page (File > Print…, Cmd+P, and window.print())'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-11-20T05:52:00Z'
-updated_date: '2026-12-12T08:58:00Z'
+updated_date: '2026-12-12T09:09:00Z'
 labels:
   - printing
   - feature
@@ -30,7 +30,7 @@ Detour has no printing at all today: there is no Print item in the File menu, Cm
 - [x] #5 A page calling window.print() opens the print panel for that tab, as a sheet on the window showing it; a call from a background tab, an unselected tab or an iframe is handled deliberately (decision recorded in the task), and repeated calls cannot stack panels or loop
 - [x] #6 Print is disabled when there is nothing to print (no tab selected, a tab that has not loaded, the new-tab state)
 - [x] #7 A PDF opened in a tab and a detour:// internal page (History) print correctly
-- [ ] #8 Printing from a Private window works and writes nothing to history or the session database
+- [x] #8 Printing from a Private window works and writes nothing to history or the session database
 - [x] #9 Rules with logic (which tab or pane is printed, enable/disable state, window.print() handling) have tests; the print panel and output are checked at runtime with /verify
 <!-- AC:END -->
 
@@ -87,4 +87,16 @@ PENDING (needs an unlocked screen): /verify of the real sheet (File menu item, �
 Tests: PrintOptionsAccessoryTests 4 (new), PagePrintingWindowTests 17 (2 new: headers off prints no title or address; the header shows '10:30 / Notes' as it is; the whole-page test now runs through the real default, not a forced setting, and checks the title and address appear once), PagePrintRulesTests 8, plus the command/shortcut/palette/Peek/Quick Detour/local-files suites: 254 tests, 0 failures; lpstat -o empty before and after.
 Runtime (Debug build, isolated DetourVerify416b, panel handled only through Accessibility, Print never pressed, queue empty after every step): the Detour section with the checkbox on by default; unticking removes title/date/address/page number from the preview, ticking brings them back with the title once; the choice survived a relaunch; the group holds the checkbox in light and dark; Save as PDF sheet as above.
 Still open: #8 (Private window: history checked by tests, session database not checked).
+
+2026-12-12, #8 (885d223b): PagePrintingWindowTests.testPrintingFromAPrivateWindowWritesNothingToTheSessionOrHistory prints from a Private window by the menu and by window.print() and reads the session database connection's totalChangesCount before and after (past the 1 s save delay, with a quiet-period precondition), checks no row for the Private space or tab, and history empty. Seen failing first against a deliberate mutation (Print calling store.scheduleSave(): 15 vs 10 rows), mutation reverted. PagePrintingWindowTests 17 + PrintOptionsAccessoryTests 4 + PagePrintRulesTests 8: 29/0.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+File › Print… (⌘P, in the command palette and Settings › Shortcuts) and a page's own window.print() open the standard macOS print panel as a sheet for the Peek in front, else the selected tab (the focused pane in a split); a snapshot window takes the live web view first. window.print() opens a panel only for a page the window shows live, one at a time, with a back-off (1 s doubling to 32 s); background tabs, hidden windows and covered pages get nothing; an iframe prints its frame; WebKit's handler is called exactly once on every path. The panel has a Detour section, 'Print headers and footers' (on by default, remembered): AppKit then prints the title and date at the top and the page number at the bottom, Detour the address. The job title is the page title as it is.
+
+Verification: the printing and related suites (254 tests, 0 failures) plus a Private-window test that fails against a deliberate session write; runtime checks in an isolated Debug build of the real panel (menu, ⌘P, Save as PDF offered, window.print() cases, iframe, snapshot window, PDF tab, History, the Shortcuts row, light and dark, the headers-and-footers checkbox and its preview, the choice kept across relaunch, the Save as PDF name for a title with / and :). The panel was dismissed only through Accessibility's Cancel; Print was never pressed after the Nov 24 spike incident (job #98, cancelled after 11 s, 0 sheets).
+
+Not verified: printing on paper (by design), a signed Release build. Left as is: the Detour section's group is as wide as its checkbox (the panel does not stretch accessory views).
+<!-- SECTION:FINAL_SUMMARY:END -->
